@@ -64,7 +64,7 @@ function Workshop({onClose,go}:{onClose:()=>void;go:(p:Page)=>void}){
       <button className="link" onClick={()=>show(null)}>← Todos los proyectos</button>
       <div className="hero"><Symbol id={id}/><h3>{names[id]}</h3><p>{details[id]}</p></div>
       {reef&&g.owned.E&&<Reefs g={g} z={id}/>}
-      {id==='D'&&g.armed&&<p>Al instalarlo se cancela el lance pendiente.</p>}
+      {id==='D'&&<p>Su ruta genera placas para proyectos. El dinero procede de las ventas de tu balsa.</p>}
       {(id==='S'||id==='C')&&!g.owned.T&&<p>La sonda y el cilindro comparten una toma. Puedes alternarlos en la fábrica hasta construir la turbina.</p>}
       {done?<button className="secondary" onClick={()=>go(reef?'mapa':'fabrica')}>{reef?'Ver zona':'Ver fábrica'}</button>:<>
         <div className="line"><strong>Coste</strong><span className="cost"><Art name="plates" size={28}/>{costs[id]} placas</span></div>
@@ -76,7 +76,7 @@ function Workshop({onClose,go}:{onClose:()=>void;go:(p:Page)=>void}){
   }
   return <>
     <div className="line"><b>Proyectos · {order.filter(i=>g.owned[i]).length}/{order.length}</b><span className="cost"><Art name="plates" size={25}/>{fmt(g.plates)}</span></div>
-    <p>Elige una obra para ver sus requisitos.</p>
+    <p>Usa las placas que recuperas al reciclar para investigar y restaurar la bahía.</p>
     {order.map(id=><ProjectCard key={id} game={g} id={id} select={()=>show(id)}/>)}
   </>
 }
@@ -85,7 +85,7 @@ function MapPanel({go,zone}:{go:(p:Page)=>void;zone:Zone}){
   const {game:g,setRoute}=useGame(),v=view(g)
   const [z,set]=useState(zone)
   if(!g.owned.E)return <>
-    <div className="hero"><Art name="map" size={78}/><h3>Bahía Aguja</h3><p>Desde la dársena ya puedes recoger residuos. La pasarela abrirá dos rutas nuevas.</p></div>
+    <div className="hero"><Art name="map" size={78}/><h3>Bahía Aguja</h3><p>Con una grúa y la balsa en nivel 2 podrás conseguir un robot. La pasarela abrirá dos rutas.</p></div>
     <div className="box"><h3>Cala y Canal</h3><p>Cada 90 segundos cambia la corriente fuerte. Sigue su recorrido para recoger tres lotes en lugar de uno.</p></div>
     <button className="primary" onClick={()=>go('taller')}>Ir al taller</button>
   </>
@@ -112,6 +112,7 @@ function FactoryPanel({go}:{go:(p:Page)=>void}){
   const {game:g,setModule}=useGame()
   const v=view(g)
   return <>
+    <p>El robot tiene su propia prensa para recuperar placas adicionales. No consume el material almacenado en tu balsa.</p>
     <div className="stats"><span>Entrada<b>{v.offer} lotes</b></span><span>Prensa<b>{v.capacity} / viaje</b></span><span>Energía<b>{v.power} / {v.maxPower}</b></span></div>
     <div className="box">
       <div className="line"><strong>Tolva de residuos</strong>{g.raw} / {hopperLimit}</div>
@@ -136,12 +137,16 @@ function Journal({go,win}:{go:(p:Page)=>void;win:boolean}){
     {g.victory&&<small>Resultados de la primera vez que encendiste el faro.</small>}
     {!win&&<>
       {[
-        [g.owned.D,'Automatiza la recogida','Mantén pulsado Lanzar red. Cada 5 s puedes obtener 2 placas. Invierte las primeras 12 en un robot.'],
+        [g.earned>0,'Recicla tus primeros residuos','Arrastra un objeto del mar a la cubierta. Desliza la palanca hacia la derecha para procesar la carga. Al venderla recibes dinero y placas.'],
+        [g.machines.some(m=>m.kind==='crane'),'Compra una grúa','Abre la tienda y selecciona una casilla libre. Recibes el material cuando el gancho vuelve a subir.'],
+        [g.machines.some(m=>m.kind==='mill'),'Automatiza las ventas','Instala una recicladora para convertir los residuos en dinero. Selecciona cualquier máquina para mejorarla.'],
+        [g.level>1,'Amplía la balsa','Pulsa Balsa para comprar nuevas filas y columnas. Cada nivel aumenta el precio de venta del material.'],
+        [g.owned.D,'Explora la bahía','Invierte '+costs.D+' placas en un robot para conseguir más placas en el mar.'],
         [g.owned.E,'Abre dos nuevas rutas','Construye la pasarela y elige una bocana en el mapa.'],
         [g.owned.C||g.owned.S,'Elige tu primera mejora','La sonda sigue la marea. El cilindro acelera la prensa si hay suficientes lotes.'],
         [g.owned.T,'Genera más energía','Construye las dos mejoras y la turbina para encenderlas a la vez.'],
         [zones.every(z=>g.reefs[z]==='done'),'Protege los arrecifes','Reserva una marea sin motores en cada zona. Prepara la tolva para compensar la caída de entrada.'],
-        [g.owned.F,'Enciende el faro','Con la turbina y los dos arrecifes listos, invierte 108 placas en el faro.']
+        [g.owned.F,'Enciende el faro','Con la turbina y los dos arrecifes listos, invierte '+costs.F+' placas en el faro.']
       ].map(([done,label,text],i)=><div className="step" key={i}><b className={done?'ok':''}>{done?<Check size={17}/>:i+1}</b><div><strong>{label}</strong><p>{text}</p></div></div>)}
       <button className="secondary" onClick={()=>go('taller')}>Ver proyectos</button>
     </>}
@@ -170,10 +175,11 @@ function Settings({prefs:p,setPrefs,close}:SettingsProps){
     <div className="tabs"><button onClick={s.exportSave}><Download size={17}/> Exportar</button><button onClick={()=>upload.current?.click()}><Upload size={17}/> Importar</button></div>
     <input ref={upload} hidden type="file" accept=".json,application/json" onChange={e=>{set(e.target.files?.[0]??null);e.target.value=''}}/>
     <button className="secondary red" onClick={()=>set('reset')}><RotateCcw size={17}/> Nueva partida</button>
-    <p><CircleHelp size={15}/> Espacio para pescar · + y − para zoom · 0 para encuadrar · Esc para cerrar.</p>
+    <p><CircleHelp size={15}/> Usa dos dedos para acercar la cámara. Con teclado, R recoge un lote, Espacio procesa, + y − ajustan la cámara, 0 encuadra y Esc cancela.</p>
+    <a className="link" href="./clasico/">Abrir la partida clásica de la versión 0.1</a>
   </>
 }
-const titles={taller:'Taller',mapa:'Mapa de rutas',diario:'Diario de la bahía',ajustes:'Ajustes',fabrica:'Fábrica',victoria:'Bahía restaurada'}
+const titles={taller:'Proyectos',mapa:'Mapa de rutas',diario:'Diario de la bahía',ajustes:'Ajustes',fabrica:'Prensa del robot',victoria:'Bahía restaurada'}
 export function Panel(props:SettingsProps&{page:Page;go:(page:Page)=>void;zone:Zone}){
   const {page,close,go,zone}=props
   return <Dialog title={titles[page]} close={close} side={page!=='victoria'}>

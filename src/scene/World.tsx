@@ -1,9 +1,9 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
-import { view, intervalMs, type Game, type Zone } from '../domain/game'
+import { view, intervalMs, grid, type Game, type Zone } from '../domain/game'
 import { Platform } from './Platform'
-import { Ocean } from './Ocean'
+import { Ocean, seaScale } from './Ocean'
 
 type WorldProps = {
   game: Game
@@ -13,15 +13,32 @@ type WorldProps = {
   onSelect: () => void
   onZone: (zone: Zone) => void
   onFailure: () => void
+  building:boolean
+  onSlot:(slot:number)=>void
+  dragging:number|null
+  onGrab:(index:number,x:number,y:number,pointerId:number)=>void
 }
-function Framing({zoom,reduced}:Pick<WorldProps,'zoom'|'reduced'>) {
+export function framing(width:number,height:number,level:number){
+  return Math.min(width/(width<height?16:19.8),height/11.9)/seaScale(level)
+}
+
+// Proyección ortográfica inversa del puntero sobre la superficie de la balsa.
+export function onDeck(x:number,y:number,zoom:number,level:number){
+  const {cols,rows}=grid(level)
+  const scale=framing(innerWidth,innerHeight,level)*zoom
+  const dx=(x-innerWidth/2)/scale
+  const depth=((y-innerHeight/2)/scale-.17*Math.sqrt(208/272))/Math.sqrt(64/272)
+  const margin=.45+10/scale
+  return Math.abs((dx*12+depth*8)/Math.sqrt(208))<cols*1.125+margin&&
+    Math.abs((-dx*8+depth*12)/Math.sqrt(208))<rows*1.125+margin
+}
+function Framing({zoom,reduced,level}:Pick<WorldProps,'zoom'|'reduced'>&{level:number}) {
   const size=useThree(s=>s.size)
   const camera=useThree(s=>s.camera) as THREE.OrthographicCamera
-  const portrait=size.width<size.height
-  const scale=Math.min(size.width/(portrait?16:19.8),size.height/11.9)
+  const scale=framing(size.width,size.height,level)
   const target=scale*zoom
   useLayoutEffect(()=>{
-    camera.position.set(8,8.82,12)
+    camera.position.set(16,16.82,24)
     camera.lookAt(0,.82,0)
     camera.zoom=scale
     camera.updateProjectionMatrix()
@@ -36,10 +53,10 @@ function Framing({zoom,reduced}:Pick<WorldProps,'zoom'|'reduced'>) {
 }
 
 const point=(x:number,z:number)=>new THREE.Vector3(x,0,z)
-const pier=point(0,3.32)
+const pier=point(0,3.98)
 const trips={
-  A:new THREE.CatmullRomCurve3([pier,point(-2,3.75),point(-5.65,3.5),point(-6.04,1.53)]),
-  B:new THREE.CatmullRomCurve3([pier,point(4.44,3.55),point(5.3,-1.2),point(3.78,-4.78)]),
+  A:new THREE.CatmullRomCurve3([pier,point(-2,4.2),point(-5.65,4.1),point(-6.04,1.53)]),
+  B:new THREE.CatmullRomCurve3([pier,point(4.6,4.15),point(5.3,-1.2),point(3.78,-4.78)]),
   dock:new THREE.CatmullRomCurve3([pier,point(1.7,4.52),point(3.36,4.86)])
 }
 function Skimmer({game,reduced,onSelect}:Pick<WorldProps,'game'|'reduced'|'onSelect'>){
@@ -96,6 +113,7 @@ function HandleLoss({onFailure}:{onFailure:()=>void}){
 }
 export function World(props:WorldProps){
   const {game,low,reduced,onZone,onSelect,onFailure}=props
+  const scale=seaScale(game.level)
   return <SceneGuard fail={onFailure}><Canvas orthographic camera={{position:[8,8.82,12],near:.1,far:90,zoom:60}}
       shadows={low?false:{type:THREE.PCFSoftShadowMap}} dpr={low?1:[1,1.65]}
       gl={{antialias:!low, alpha:false, powerPreference:low?'low-power':'high-performance',toneMapping:THREE.NoToneMapping}}
@@ -107,9 +125,12 @@ export function World(props:WorldProps){
       shadow-mapSize={[2048,2048]} shadow-camera-left={-11} shadow-camera-right={11}
       shadow-camera-bottom={-10} shadow-camera-top={10} shadow-camera-near={.3}
       shadow-camera-far={32} shadow-normalBias={.018} shadow-bias={-.0002}/>
-    <Framing zoom={props.zoom} reduced={reduced}/>
-    <Ocean game={game} reduced={reduced} low={low} onZone={onZone}/>
-    <Platform game={game} reduced={reduced} onSelect={onSelect}/>
-    {game.owned.D&&<Skimmer game={game} reduced={reduced} onSelect={()=>onZone(view(game).route)}/>}
+    <Framing zoom={props.zoom} reduced={reduced} level={game.level}/>
+    <group scale={scale}>
+      <Ocean game={game} reduced={reduced} low={low} onZone={onZone}
+        dragging={props.dragging} onGrab={props.onGrab} blocked={props.building}/>
+      {game.owned.D&&<Skimmer game={game} reduced={reduced} onSelect={()=>onZone(view(game).route)}/>}
+    </group>
+    <Platform game={game} reduced={reduced} onSelect={onSelect} onSlot={props.onSlot} building={props.building}/>
   </Canvas></SceneGuard>
 }

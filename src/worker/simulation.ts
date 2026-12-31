@@ -8,7 +8,6 @@ let recovery: unknown
 let game = newGame()
 let status: GameStatus = 'loading'
 let speed: Speed = 1
-let held = false
 let hidden = true
 let warning: string | null = null
 let report: Report | null | undefined
@@ -38,7 +37,7 @@ function publish() {
 
 function snapshot(): Save {
   return {
-    schema: 1, balance: 1, id, revision: (saved?.revision ?? 0) + 1, at: anchor, game,
+    edition: 'expedition', schema: 2, balance: 2, id, revision: (saved?.revision ?? 0) + 1, at: anchor, game,
   }
 }
 
@@ -56,7 +55,6 @@ async function save() {
 }
 
 function resume(now: number) {
-  held = false
   if (now < anchor) notice = 'El reloj ha retrocedido. Se conserva el progreso anterior.'
   const gap = Math.max(0, now - anchor)
   const elapsedMs = Math.min(maxAbsenceMs, gap)
@@ -67,6 +65,7 @@ function resume(now: number) {
     report = {
       elapsedMs, skippedMs: gap - elapsedMs, restored,
       plates: game.plates - before.plates, rawDelta: game.raw - before.raw,
+      earned: game.earned - before.earned, stockDelta: game.stock - before.stock,
     }
   }
   anchor = Math.max(now, anchor)
@@ -84,13 +83,13 @@ function settleClock() {
     return true
   }
   const before = game
-  game = advance(game, (mono - lastMono) * speed, held)
+  game = advance(game, (mono - lastMono) * speed)
   if (now < lastWall - 1_000) notice = 'El reloj ha retrocedido. Se conserva el progreso anterior.'
   lastWall = now
   anchor = Math.max(anchor, now)
   lastMono = mono
   return before.reefs.A !== game.reefs.A || before.reefs.B !== game.reefs.B ||
-    (before.armed && !game.armed) || mono - lastAttempt >= 15_000
+    (before.processingUntil !== 0 && !game.processingUntil) || mono - lastAttempt >= 15_000
 }
 
 function selectGeneration(current: unknown, previous: unknown): Save | null {
@@ -153,7 +152,6 @@ async function replace(text?: string) {
   game = replacement
   report = null
   speed = 1
-  held = false
   anchor = lastWall = Date.now()
   lastMono = monotonic()
   recovery = undefined
@@ -177,7 +175,6 @@ async function handle(action: Input) {
     if (action.hidden === hidden) return
     if (action.hidden) {
       settleClock()
-      held = false
     } else {
       resume(Date.now())
     }
@@ -194,19 +191,11 @@ async function handle(action: Input) {
     case 'export': download = JSON.stringify(snapshot()); break
     case 'save': mustSave = true; break
     case 'speed': speed = action.speed; break
-    case 'hold':
-      held = action.held && !game.owned.D
-      if (held) {
-        game = command(game, { type: 'cast' }).game
-        mustSave = true
-      }
-      break
     default: {
       const result = command(game, action)
       if (result.error) notice = result.error
       if (game !== result.game) {
         game = result.game
-        if (game.owned.D) held = false
         mustSave = true
       }
     }

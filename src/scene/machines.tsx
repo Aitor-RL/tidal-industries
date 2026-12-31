@@ -7,12 +7,13 @@ type Point = [number, number, number]
 const up = new Vector3(0, 1, 0)
 const quarter = Math.PI / 2
 const iron = '#28405a', rubber = '#142c40', slate = '#58758a', steel = '#b5cbd1'
+const light='#6affee', ceramic='#f4f4e3'
 const cream = '#fff5db', gold = '#ffae12', lemon = '#ffce30', ochre = '#d86b10'
 const teal = '#168884', mint = '#34c8ba', orange = '#fa5525', glass = '#11516b'
 
 // Bake flat faces, facet colours and local pivots into one buffer per moving part.
 // No scene nodes or draw calls per bolt, rail or window.
-export class Kit {
+class Kit {
   private xyz: number[] = []
   private rgb: number[] = []
   private space = new Matrix4()
@@ -95,18 +96,6 @@ export class Kit {
   }
 }
 
-function balustrade(k: Kit, p: Point, angle: number, length: number, count: number) {
-  k.at(p,[0,angle,0],()=>{
-    for (let i=0; i<=count; i++) {
-      const x = length*i/count
-      k.box([x,.055,0],[.105,.11,.105],iron)
-      k.rod([x,.1,0],[x,.54,0],.031,cream,6)
-    }
-    k.rod([0,.27,0],[length,.27,0],.02,iron,5)
-    k.rod([-.035,.55,0],[length+.035,.55,0],.04,gold,7)
-  })
-}
-
 function lifeRing(k: Kit,p: Point, angle: number) {
   k.at(p,[0,angle,0],()=>{
     k.hoop([0,0,0],.216,.066,orange)
@@ -122,63 +111,6 @@ function fender(k: Kit,p: Point, angle: number) {
   })
 }
 
-function cleat(k: Kit, x:number, z:number) {
-  k.box([x,.632,z],[.32,.064,.24],slate,.04)
-  k.rod([x,.635,z],[x,.808,z],.086,rubber)
-  k.rod([x,.79,z],[x,.86,z],.11,gold)
-}
-
-export function pontoon() {
-  const k = new Kit()
-  k.box([0,.092,0],[7.54,.56,5.34],iron,.32,.045)
-  k.box([0,.082,0],[7.59,.094,5.39],teal,.33)
-  k.box([0,.396,0],[7.57,.196,5.37],cream,.33,.019)
-  k.box([0,.491,0],[7.66,.102,5.46],slate,.36)
-  k.box([0,.553,0],[7.56,.094,5.36],'#dce4d9',.32,.029)
-  // Large painted steel deck plates with breaks at pontoon seams.
-  for (let i=0; i<4; i++) for (let j=0; j<3; j++) {
-    k.box([(i-1.5)*1.76,.601,(j-1)*1.62],[1.735,.015,1.595],
-      ['#b2c8ca','#bcd1d0','#bbccc6'][(j+2*i)%3],.056)
-  }
-  for (const sign of [-1,1]) {
-    for (const x of [-3.43,3.43]) cleat(k,x,2.32*sign)
-    for (const x of [-3.38,-1.82,1.82,3.38]) {
-      k.box([x,.21,2.664*sign],[.29,.63,.144],iron,.034)
-      k.box([x,.431,2.667*sign],[.31,.14,.161],gold,.034)
-    }
-    for (const z of [-2.26,0,2.26]) {
-      k.box([3.767*sign,.211,z],[.135,.65,.3],iron,.03)
-      k.box([3.776*sign,.431,z],[.146,.14,.31],gold,.035)
-    }
-  }
-  for (const x of [-2.73,-1.29,1.27,2.76]) fender(k,[x,.28,2.764],0)
-  for (const z of [-1.76,-.62,1.7]) fender(k,[3.845,.28,z],quarter)
-  balustrade(k,[-3.39,.61,2.43],0,1.95,3)
-  balustrade(k,[1.34,.61,2.45],0,1.89,3)
-  balustrade(k,[3.48,.61,2.025],quarter,.91,1)
-  balustrade(k,[3.48,.61,-.12],quarter,1.95,3)
-  balustrade(k,[-3.4,.61,-2.36],0,3.93,6)
-  lifeRing(k,[-2.13,.895,2.502],0)
-  lifeRing(k,[3.56,.879,-.968],quarter)
-  // Ladder over starboard, protective loops over the deck edge.
-  for (const z of [.302,.871]) {
-    k.rod([3.89,-.128,z],[3.89,.76,z],.038,lemon)
-    k.hoop([3.735,.76,z],.155,.036,lemon,[0,0,0],Math.PI)
-    k.rod([3.58,.61,z],[3.58,.76,z],.036,lemon)
-  }
-  for (const y of [.123,.351,.579]) k.rod([3.89,y,.302],[3.89,y,.871],.037,lemon)
-  // Striped landing and steel non-slip grating.
-  k.box([0,.625,2.17],[1.74,.043,.94],iron,.04)
-  for (let i=-3;i<=3;i++) k.box([0,.651,2.17+.111*i],[1.4,.016,.076],slate)
-  for (const x of [-.78,.78]) {
-    k.box([x,.653,2.17],[.13,.018,.92],gold)
-    for (let j=-1;j<=1;j++) k.at([x,.663,2.17+.28*j],[0,.48,0],()=>{
-      k.box([0,0,0],[.153,.014,.091],iron)
-    })
-  }
-  return k.finish()
-}
-
 function windowPane(k: Kit,p: Point,yaw: number,w: number,h: number) {
   k.at(p,[0,yaw,0],()=>{
     k.box([0,0,0],[w,h,.09],iron,.022)
@@ -187,103 +119,6 @@ function windowPane(k: Kit,p: Point,yaw: number,w: number,h: number) {
     k.box([0,h*.32,.07],[w-.093,.032,.014],'#64c1d1')
     k.rod([-w*.3,-h*.26,.08],[0,h*.248,.08],.019,'#55a9bb',5)
   })
-}
-
-export function workshop() {
-  const k = new Kit()
-  k.at([-.11,.609,-1.15],[0,0,0],()=>{
-    k.box([0,.038,0],[2.98,.078,2.27],slate,.19)
-    k.box([0,.206,0],[2.79,.356,2.117],iron,.12,.038)
-    k.box([0,1.055,0],[2.666,1.59,2],cream,.108,.06)
-    k.box([0,.459,0],[2.7,.14,2.038],teal,.123)
-    k.box([0,1.762,0],[2.81,.108,2.14],iron,.146)
-    k.box([0,1.898,0],[2.97,.227,2.248],teal,.154,.059)
-    for (let i=-4;i<=4;i++) k.box([i*.304,2.027,0],[.067,.046,2.05],mint,.015)
-    for (const x of [-.85,-.22,.41]) windowPane(k,[x,1.261,1],0,.585,.671)
-    for (const z of [-.5,.1,.699]) windowPane(k,[1.33,1.25,z],quarter,.552,.649)
-    k.box([1,.961,1.011],[.494,1.323,.088],teal)
-    windowPane(k,[1,1.28,1.057],0,.371,.47)
-    k.box([.9,.881,1.089],[.118,.046,.069],lemon)
-    k.box([-.235,.88,1.04],[1.922,.069,.112],slate)
-    for (let i=0;i<3;i++) k.box([-.69+i*.09,.687,1.009],[.044,.18,.022],iron)
-    k.box([-.144,.675,1.012],[.52,.118,.053],orange)
-    // Exhaust trunk with alternating high-visibility bands.
-    const x=-.895,z=-.391
-    k.box([x,2.095,z],[.74,.159,.701],iron,.082)
-    k.rod([x,2.14,z],[x,2.48,z],.275,slate,10,.207)
-    for (let i=0;i<3;i++) k.rod([x,2.48+.241*i,z],[x,2.722+.241*i,z],.191,i%2?cream:orange,10)
-    k.rod([x,3.19,z],[x,3.29,z],.232,iron,10)
-    k.rod([x,3.28,z],[x,3.305,z],.17,rubber,10)
-    // Rooftop ventilation, amber rotating beacon and a radio pole.
-    k.box([.187,2.127,.329],[.791,.247,.676],cream,.041,.045)
-    for (let i=-2;i<=2;i++) k.box([.187+.119*i,2.255,.334],[.07,.022,.484],iron)
-    k.rod([1.156,2.027,.822],[1.156,2.154,.822],.13,iron)
-    k.rod([1.156,2.15,.822],[1.156,2.335,.822],.092,orange,8,.07)
-    k.rod([-.428,2.02,-.809],[-.428,3.17,-.809],.03,iron)
-    k.rod([-.57,2.829,-.809],[-.282,2.829,-.809],.023,cream,5)
-  })
-  return k.finish()
-}
-
-export const hookX = -4.92, hookZ = 2.57
-export function crane() {
-  const k = new Kit()
-  const dx=hookX+2.17, dz=hookZ-1.023
-  const span = Math.hypot(dx,dz)
-  k.at([-2.17,0,1.023],[0,-Math.atan2(dz,dx),0],()=>{
-    k.box([0,.659,0],[1.62,.105,1.573],slate,.179)
-    k.rod([0,.693,0],[0,.9,0],.739,iron,12)
-    k.rod([0,.875,0],[0,1.01,0],.697,gold,12)
-    k.rod([0,1,0],[0,1.12,0],.593,iron,12)
-    k.box([-.157,1.389,0],[1.315,.608,1.161],gold,.071,.036)
-    k.box([-.713,1.536,0],[.474,.726,1.074],ochre,.066,.047)
-    k.box([-.747,1.8,0],[.494,.178,1.119],gold,.06,.025)
-    k.box([-.132,1.88,-.409],[.907,.749,.601],gold,.074,.04)
-    windowPane(k,[-.14,1.924,-.716],Math.PI,.711,.516)
-    windowPane(k,[.315,1.924,-.411],quarter,.49,.517)
-    k.box([-.11,2.319,-.398],[1.048,.127,.771],lemon,.075,.037)
-    for (let i=0;i<4;i++) k.box([-.413+.118*i,1.349,-.593],[.062,.236,.044],iron)
-    // Primary boom sleeve, telescopic extension and pulley block.
-    const angle=Math.atan2(2.237,span-.254), reach=Math.hypot(2.237,span-.254)
-    k.at([.254,1.709,.07],[0,0,angle],()=>{
-      k.box([.863,0,0],[1.916,.51,.51],gold,.043,.03)
-      k.box([.895,.237,0],[1.879,.075,.544],lemon,.026)
-      k.box([1.8,0,0],[.19,.584,.589],ochre,.035)
-      k.box([1.92,0,0],[.12,.541,.55],iron)
-      k.box([(reach+1.89)/2,0,0],[reach-1.89,.343,.337],lemon,.024)
-      for (let i=0;i<3;i++) k.box([reach-.911+.21*i,0,0],[.102,.354,.356],iron)
-      k.box([reach-.062,0,0],[.465,.478,.472],gold,.055,.034)
-      for (const x of [0,reach]) {
-        k.rod([x,0,-.339],[x,0,.33],.195,iron,12)
-        k.rod([x,0,-.37],[x,0,.354],.107,steel,8)
-      }
-    })
-    k.rod([.431,1.209,-.181],[1.107,1.879,-.181],.099,ochre)
-    k.rod([1.099,1.87,-.181],[1.609,2.46,-.181],.061,steel)
-    k.rod([-.5,1.879,.289],[.29,2.764,.257],.073,gold)
-    k.rod([.29,2.764,.257],[span,4.049,.229],.024,iron,5)
-    k.rod([.29,2.764,.257],[.311,1.85,.257],.062,iron,6)
-  })
-  return k.finish()
-}
-
-export function dipNet() {
-  const k = new Kit()
-  k.rod([0,0,0],[0,-.241,0],.125,gold,8,.085)
-  k.rod([0,-.06,0],[0,-.138,0],.118,iron)
-  k.hoop([0,-.35,0],.111,.044,iron,[0,-.54,1.37],Math.PI*1.72)
-  for(let i=0; i<12; i++) {
-    const a=i*Math.PI/6, b=a+Math.PI/6
-    const point:Point=[.543*Math.cos(a),-.92,.543*Math.sin(a)]
-    if(i%3===0) k.rod([0,-.439,0],point,.019,iron,5)
-    for(const angle of [b,b-Math.PI/3]) {
-      k.rod(point,[.245*Math.cos(angle),-1.393,.245*Math.sin(angle)],.016,iron,5)
-    }
-  }
-  k.hoop([0,-.926,0],.541,.047,gold,[quarter,0,0])
-  k.hoop([0,-1.369,0],.261,.037,teal,[quarter,0,0])
-  k.rod([0,-1.421,0],[0,-1.349,0],.232,iron,10,.27)
-  return k.finish()
 }
 
 export function recyclingLine() {
@@ -333,73 +168,253 @@ export function cylinderUpgrade() {
   return k.finish()
 }
 
-export function cargo() {
-  const k = new Kit()
-  k.at([-.429,.61,.859],[0,.106,0],()=>{
-    const wood = '#c88340', batten = '#ffcb7a'
-    k.box([0,.022,0],[.918,.044,.894],slate,.038)
-    k.box([0,.352,0],[.787,.634,.761],wood,.037)
-    for (const x of [-.334,.334]) {
-      k.box([x,.379,0],[.104,.654,.801],batten)
-      k.box([0,.377,x],[.801,.654,.083],batten)
+
+// All slot addresses remain stable as new rows are added to the raft.
+export const pitch = 2.25
+export function cellPosition(index: number, count: number) {
+  return (index-(count-1)*.5)*pitch
+}
+
+function rail(k: Kit, x: number, length: number, ring: boolean) {
+  k.at([x,.624,-.102],[0,0,0],()=>{
+    for (const sign of [-1,1]) {
+      const px=length*.5*sign
+      k.box([px,.079,0],[.102,.154,.128],iron)
+      k.rod([px,.151,0],[px,.457,0],.033,cream,6)
     }
-    for (const y of [.11,.62]) k.box([0,y,0],[.834,.098,.826],batten)
-    k.at([0,.37,.407],[0,0,.776],()=>k.box([0,0,0],[.781,.101,.034],batten))
-    k.box([0,.7,0],[.136,.045,.788],wood)
+    const half=length*.5+.024
+    k.rod([-half,.461,0],[half,.461,0],.043,gold,6)
+    k.rod([-half,.203,0],[0,.132,0],.022,rubber,5)
+    k.rod([0,.132,0],[half,.203,0],.022,rubber,5)
+    if (ring) lifeRing(k,[0,.212,.064],0)
   })
-  for (const [x,z,r] of [[.339,.652,.271],[.523,1.219,.228],[-2.295,-.528,.27]]) {
-    k.rod([x,.615,z],[x,1.305,z],r,orange,10)
-    k.rod([x,.828,z],[x,1.092,z],r+.004,cream,10)
-    for (const y of [.62,.81,1.076,1.273]) k.rod([x,y,z],[x,y+.034,z],r+.019,iron,10)
-    k.rod([x,1.304,z],[x,1.311,z],r-.028,orange,10)
-    k.rod([x+.081,1.307,z],[x+.081,1.347,z],.047,iron)
+}
+
+function flank(k:Kit,count:number,front:boolean,right:boolean) {
+  const edge=count*pitch/2
+  // Recessed drive lights and replaceable armour panels.
+  for(let i=0;i<count;i++){
+    const x=cellPosition(i,count)
+    k.box([x,.294,.012],[2.127,.369,.126],slate,.056,.046)
+    k.box([x,.313,.087],[2.004,.331,.091],ceramic,.037,.023)
+    k.box([x,.321,.143],[1.625,.139,.043],iron,.018)
+    k.box([x,.324,.172],[1.48,.064,.023],light)
+    k.box([x,.548,-.163],[2.093,.138,.335],steel,.061,.019)
+    for (const s of [-1,1]) {
+      k.box([x+s*.82,.632,-.218],[.253,.034,.208],gold,.034)
+      for (let j=-1;j<=1;j++) k.box([x+s*.432+.076*j,.624,-.208],[.042,.016,.143],slate)
+    }
+  }
+  for (let i=1;i<count;i++) {
+    const x=i*pitch-edge
+    k.box([x,.219,.069],[.282,.531,.199],iron,.061,.025)
+    k.box([x,.368,.176],[.141,.196,.035],orange,.014)
+  }
+  for (const s of [-1,1]) {
+    const x=s*(edge-.591)
+    rail(k,x,1.022,s<0 && front)
+    if (right || front) fender(k,[s*(edge-.314),.267,.237],0)
+  }
+  if (right) {
+    for(const x of [-.274,.274]) {
+      k.rod([x,-.115,.268],[x,.701,.268],.038,lemon)
+      k.hoop([x,.7,.073],.195,.037,lemon,[0,-quarter,0],Math.PI)
+      k.rod([x,.601,-.122],[x,.71,-.122],.037,lemon)
+    }
+    for (let i=0;i<3;i++) k.rod([-.274,.123+.23*i,.27],[.274,.123+.23*i,.27],.034,steel)
+  }
+  if (!front && !right) {
+    k.box([0,.675,-.154],[.942,.119,.292],iron,.063,.029)
+    for (const sign of [-1,1]) k.rod([sign*.316,.721,-.15],[sign*.316,.847,-.15],.082,orange,7)
+    for (let i=0;i<3;i++) k.rod([-.273,.754+i*.044,-.15],[.273,.754+i*.044,-.15],.026,'#e3ac56',6)
+  }
+}
+
+export function pontoon(cols:number, rows:number) {
+  const k=new Kit()
+  const w=cols*pitch+.8,d=rows*pitch+.8
+  k.box([0,.078,0],[w-.06,.511,d-.06],rubber,.358,.047)
+  k.box([0,.059,0],[w,.111,d],teal,.354)
+  k.box([0,.361,0],[w,.308,d],iron,.356,.036)
+  k.box([0,.526,0],[w+.03,.104,d+.03],rubber,.318,.028)
+  k.box([0,.548,0],[w-.59,.074,d-.59],slate,.13)
+  for(const s of [-1,1]) {
+    k.at([0,0,s*d/2],[0,s>0?0:Math.PI,0],()=>flank(k,cols,s>0,false))
+    k.at([s*w/2,0,0],[0,s*quarter,0],()=>flank(k,rows,false,s>0))
+    for(const t of [-1,1]) {
+      k.at([w/2*s,0,d/2*t],[0,Math.atan2(s,t),0],()=>{
+        // High-visibility corner float and tie-down post.
+        k.box([0,.155,-.138],[1.123,.554,.891],ochre,.235,.055)
+        k.box([0,.287,-.138],[1.139,.409,.908],orange,.234,.059)
+        k.box([0,.189,-.138],[1.156,.098,.934],rubber,.235)
+        k.box([0,.526,-.138],[1.088,.183,.876],cream,.192,.044)
+        k.box([0,.594,-.118],[.821,.159,.642],gold,.139,.057)
+        k.box([0,.675,.093],[.385,.029,.113],iron,.03)
+        k.box([0,.693,.093],[.299,.021,.054],light)
+        k.rod([0,.654,-.169],[0,.884,-.169],.102,iron)
+        k.rod([0,.875,-.169],[0,.945,-.169],.132,steel)
+        k.rod([0,.943,-.169],[0,1.01,-.169],.079,light)
+      })
+    }
+  }
+  // Slim radio mast on the aft float, clear of the construction grid.
+  k.at([.5-w/2,0,.224-d/2],[0,0,0],()=>{
+    k.box([0,.76,0],[.289,.265,.224],iron,.026)
+    k.rod([0,.86,0],[0,1.735,0],.057,cream,8,.032)
+    k.rod([0,1.728,0],[0,2.035,0],.024,iron)
+    k.rod([0,1.986,0],[0,2.112,0],.045,orange)
+    k.box([0,1.406,0],[.45,.063,.058],iron)
+    k.box([-.18,1.51,0],[.073,.226,.075],lemon)
+    k.box([.18,1.51,0],[.073,.226,.075],lemon)
+    k.rod([0,1.277,0],[.432,.646,0],.017,slate,5)
+    k.rod([-.221,.689,.72],[0,1.254,0],.017,slate,5)
+  })
+  return k.finish()
+}
+
+export function terminal() {
+  const k=new Kit()
+  k.box([0,.081,0],[1.274,.175,.589],iron,.085,.033)
+  k.box([0,.258,0],[1.152,.26,.498],orange,.073,.036)
+  k.box([0,.416,0],[1.14,.155,.512],cream,.065,.028)
+  k.box([0,.306,.258],[.631,.202,.067],rubber,.027)
+  k.box([0,.254,.306],[.61,.043,.115],slate)
+  for (const s of [-1,1]){
+    k.box([s*.463,.278,.252],[.109,.162,.055],lemon)
+    k.rod([s*.452,.491,0],[s*.452,.552,0],.068,iron)
+    k.rod([s*.452,.551,0],[s*.452,.581,0],.053,s>0?mint:orange)
+  }
+  k.at([0,.52,-.008],[.247,0,0],()=>{
+    k.box([0,0,0],[.693,.137,.371],iron,.047,.022)
+    k.box([0,.069,0],[.571,.012,.246],glass,.02)
+    for (let i=0;i<4;i++) k.box([-.196+.08*i,.08,0],[.043,.012,.12],light)
+  })
+  return k.finish()
+}
+
+export function deckTile() {
+  const k=new Kit()
+  k.box([0,-.041,0],[2.189,.093,2.189],iron,.137,.03)
+  k.box([0,-.008,0],[2.109,.057,2.109],steel,.135,.022)
+  k.box([0,.014,0],[2.027,.046,2.027],ceramic,.132,.022)
+  for(let i=0;i<4;i++)k.at([0,0,0],[0,i*quarter,0],()=>{
+    k.box([.695,.04,.884],[.326,.012,.044],slate)
+    k.box([.884,.04,.696],[.043,.012,.326],slate)
+    k.at([.86,.04,.86],[0,quarter/2,0],()=>k.box([0,0,0],[.074,.013,.043],slate))
+    k.box([0,.041,.957],[.422,.013,.061],steel)
+    k.box([0,.048,.962],[.21,.008,.035],slate)
+  })
+  return k.finish()
+}
+
+export function buildMark() {
+  const k=new Kit()
+  for(let i=0;i<4;i++)k.at([0,0,0],[0,i*quarter,0],()=>{
+    k.box([0,0,.928],[1.742,.028,.052],'#ffffff')
+    k.at([.889,0,.889],[0,quarter/2,0],()=>k.box([0,0,0],[.119,.028,.052],'#ffffff'))
+  })
+  return k.finish()
+}
+
+export function crane(span:number, speed:number, capacity:number) {
+  const k = new Kit()
+  k.box([0,.045,0],[1.674,.097,1.673],iron,.187,.041)
+  k.rod([0,.069,0],[0,.267,0],.769,slate,12)
+  k.rod([0,.257,0],[0,.378,0],.717,gold,12)
+  k.rod([0,.359,0],[0,.436,0],.603,rubber,12)
+  k.box([-.109,.669,0],[1.363,.481,1.238],gold,.106,.066)
+  k.box([-.51,.877,0],[.521,.692,1.164],ochre,.066,.028)
+  k.box([-.529,1.147,0],[.542,.21,1.207],lemon,.066,.03)
+  k.box([.106,1.099,-.294],[.884,.824,.75],gold,.061,.045)
+  windowPane(k,[.117,1.145,-.661],Math.PI,.725,.521)
+  windowPane(k,[.534,1.139,-.308],quarter,.575,.521)
+  k.box([.105,1.531,-.287],[.971,.153,.834],lemon,.072,.036)
+  for(const s of [-1,1]){
+    for (let i=0;i<4;i++) k.box([-.027+.108*i,.591,s*.635],[.06,.163,.048],iron)
+    k.box([-.596,.672,s*.63],[.262,.079,.047],light)
+  }
+  k.rod([-.531,1.171,.177],[-.502,2.079,.177],.078,slate)
+  k.rod([-.505,2.077,.177],[span,2.372,0],.022,iron,5)
+  k.rod([-.508,2.071,.177],[.166,1.184,.177],.046,gold)
+  k.at([.209,1.097,.232],[0,0,.736],()=>{
+    k.box([.765,0,0],[1.731,.39,.406],gold,.044,.034)
+    k.box([.765,.19,0],[1.699,.064,.416],lemon)
+    k.box([1.511,0,0],[.153,.45,.456],ochre)
+    k.rod([0,0,-.309],[0,0,.304],.188,iron,10)
+    k.rod([0,0,-.315],[0,0,.333],.107,steel)
+    for(let i=0;i<Math.min(5,Math.floor(speed/2));i++){
+      k.box([.396+i*.16,.003,.218],[.085,.244,.034],light)
+    }
+  })
+  k.rod([.399,.574,.433],[.817,1.209,.433],.099,ochre)
+  k.rod([.817,1.209,.433],[1.126,1.728,.433],.052,steel)
+  const reach=span-1.305
+  k.box([1.23+reach*.5,2.177,.095],[reach+.205,.292,.377],gold,.036,.023)
+  k.box([1.23+reach*.5,2.328,.095],[reach+.188,.058,.379],lemon)
+  k.box([1.28+reach*.5,2.089,.285],[reach-.193,.065,.028],iron)
+  for(let i=0;i<3;i++) k.box([span-.684+i*.152,2.185,.095],[.073,.377,.402],iron)
+  k.box([span,2.172,.043],[.434,.428,.513],gold,.064,.036)
+  k.rod([span,2.177,-.31],[span,2.177,.349],.158,iron,10)
+  k.rod([span,2.177,-.327],[span,2.177,.368],.079,steel)
+  if (capacity>1) {
+    for(let i=0;i<Math.ceil((capacity-1)/3);i++) {
+      k.box([-.636,1.328+i*.112,-.267],[.304,.106,.533],i%2===0?iron:teal,.021)
+    }
   }
   return k.finish()
 }
 
-export function gangway() {
-  const k = new Kit()
-  k.box([1.75,.287,-3.645],[1.107,.387,2.025],iron,.091)
-  k.box([1.75,.493,-3.649],[1.137,.132,2.05],teal,.071)
-  for (let i=0;i<10;i++) k.box([1.75,.572,-2.778-i*.194],[1.068,.051,.18],steel)
-  for (const x of [1.223,2.277]) balustrade(k,[x,.581,-2.75],quarter,1.82,3)
+export function grapple() {
+  const k=new Kit()
+  k.rod([0,.004,0],[0,-.176,0],.118,gold,8,.159)
+  k.rod([0,-.089,0],[0,-.137,0],.154,iron)
+  k.rod([0,-.172,0],[0,-.313,0],.069,steel)
+  for(let i=0;i<3;i++)k.at([0,-.246,0],[0,i*Math.PI*2/3,0],()=>{
+    k.rod([0,0,0],[.273,-.183,0],.055,gold,6)
+    k.rod([.273,-.183,0],[.115,-.381,0],.053,iron,6,.019)
+  })
   return k.finish()
 }
 
-export function dock() {
-  const k = new Kit()
-  for(const x of [-.981,.981]){
-    k.box([x,.443,2.964],[.253,.371,.982],iron,.066)
-    k.box([x,.61,2.964],[.27,.116,.993],lemon,.062)
-    k.rod([x,.645,3.271],[x,.902,3.271],.099,teal)
-    k.rod([x,.902,3.271],[x,1.012,3.271],.074,mint)
+export function salvage(){
+  const k=new Kit()
+  k.at([0,-.489,0],[.554,.261,.492],()=>{
+    k.box([0,0,0],[.482,.291,.296],'#985995',.027)
+    k.rod([-.052,-.217,.106],[-.052,.219,.106],.128,mint,7)
+    k.box([-.09,.019,-.137],[.427,.145,.143],orange)
+    k.box([.181,-.039,.094],[.217,.306,.144],cream)
+  })
+  return k.finish()
+}
+
+export function depot(capacity:number) {
+  const k=new Kit()
+  k.box([0,.081,0],[1.884,.171,1.744],iron,.122,.042)
+  k.box([0,.251,0],[1.746,.207,1.567],slate,.137,.018)
+  for(const s of [-1,1]) {
+    k.box([s*.743,.689,0],[.205,.93,1.416],teal,.067,.039)
+    k.box([s*.817,.689,0],[.118,.676,1.093],glass,.044)
+    for(let i=-1;i<=1;i++)k.box([s*.881,.689,i*.311],[.045,.788,.091],mint)
+    for (const t of [-1,1]) {
+      k.box([s*.766,.704,t*.691],[.134,.927,.176],cream,.047,.021)
+      k.box([s*.766,.549,t*.691],[.151,.116,.195],orange)
+    }
   }
-  return k.finish()
-}
-
-export function sonar() {
-  const k = new Kit()
-  k.rod([0,0,0],[0,.208,0],.224,iron)
-  k.rod([0,.181,0],[0,.569,0],.059,gold)
-  k.at([0,.596,0],[.956,0,0],()=>{
-    k.rod([0,-.074,0],[0,.11,0],.131,teal,12,.459)
-    k.rod([0,.108,0],[0,.135,0],.46,cream,12)
-    k.rod([0,.12,0],[0,.484,0],.024,iron)
-    k.rod([0,.466,0],[0,.559,0],.058,orange)
-  })
-  return k.finish()
-}
-
-export function turbine() {
-  const k = new Kit()
-  k.rod([0,.048,0],[0,.141,0],.493,teal)
-  k.rod([0,1.437,0],[0,1.521,0],.413,teal)
-  k.rod([0,0,0],[0,1.633,0],.092,iron)
-  for(let i=0;i<3;i++) k.at([0,0,0],[0,i*Math.PI*2/3,0],()=>{
-    for (const y of [.12,1.446]) k.rod([0,y,0],[.653,y,0],.051,teal)
-    k.rod([.66,.083,0],[.66,1.506,0],.094,cream,7)
-    k.box([.595,.78,.111],[.119,1.409,.346],cream,.058)
-    k.box([.595,1.27,.107],[.131,.162,.371],orange,.058)
-  })
+  k.box([0,.687,0],[1.38,.747,1.382],rubber)
+  for(let i=0;i<3;i++) {
+    k.box([0,.431+i*.213,.703],[1.274,.186,.098],i===0?steel:slate,.028)
+    k.box([0,.43+i*.213,.765],[.346,.058,.045],iron)
+    k.box([-.537,.43+i*.213,.764],[.115,.069,.043],light)
+  }
+  k.box([0,1.103,0],[1.812,.2,1.591],cream,.126,.05)
+  k.box([0,1.208,0],[1.556,.082,1.351],teal,.103,.031)
+  for(let i=-2;i<=2;i++)k.box([i*.259,1.249,0],[.144,.034,1.077],mint,.022)
+  k.box([0,1.117,.79],[.635,.118,.049],gold)
+  for(let i=0;i<Math.floor(capacity/2);i++) {
+    const x=i%2===0?-.38:.38
+    const y=1.41+Math.floor(i/2)*.301
+    k.box([x,y,0],[.726,.289,.941],i%2===0?gold:orange,.046,.026)
+    k.box([x,y,0],[.153,.305,.971],iron)
+  }
   return k.finish()
 }

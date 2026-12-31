@@ -1,140 +1,212 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { MathUtils, type BufferGeometry, type Group, type Mesh } from 'three'
-import { intervalMs, type Game } from '../domain/game'
+import { MathUtils, type BufferGeometry, type Group, type Mesh, type MeshBasicMaterial } from 'three'
+import { grid, type Game, type Machine, type Kind } from '../domain/game'
 import {
-  cargo, crane, cylinderUpgrade, dipNet, dock, gangway, hookX, hookZ,
-  pontoon, pressHead, recyclingLine, sonar, turbine, workshop,
+  buildMark, cellPosition, crane, cylinderUpgrade, deckTile, depot, grapple, pitch,
+  pontoon, pressHead, recyclingLine, salvage, terminal,
 } from './machines'
 
 interface PlatformProps {
   game: Game
   reduced: boolean
   onSelect: () => void
+  building: boolean
+  onSlot: (slot: number) => void
 }
 
-function Assembly({ make }: { make: () => BufferGeometry }) {
+function Assembly({ make, glow }: { make: () => BufferGeometry; glow?: string }) {
   const geometry = useMemo(make,[make])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
-    <mesh geometry={geometry} castShadow receiveShadow>
-      <meshStandardMaterial vertexColors roughness={.81} />
+    <mesh geometry={geometry} castShadow={!glow} receiveShadow={!glow}>
+      {glow ? <meshBasicMaterial color={glow} /> : <meshStandardMaterial vertexColors roughness={.73} />}
     </mesh>
   )
 }
 
-function SignalFlag({ reduced }: { reduced: boolean }) {
-  const cloth = useRef<Group>(null)
-  useFrame(({ clock }) => {
-    if (cloth.current) cloth.current.rotation.y = reduced ? 0 : .18*Math.sin(clock.elapsedTime*3.1)
+// Fixed indices allow moves and expansion without remounting every tile.
+function place(slot:number,cols:number,rows:number) {
+  const col=slot%5, row=Math.floor(slot/5)
+  const x=cellPosition(col,cols), z=cellPosition(row,rows)
+  const distances=[col,cols-1-col,row,rows-1-row]
+  const gap=Math.min(...distances)
+  const angle=[Math.PI,0,Math.PI/2,-Math.PI/2][distances.indexOf(gap)]
+  return {x,z,angle,reach:2.41+gap*pitch}
+}
+
+type ModelProps = {
+  kind:Kind
+  reduced?:boolean
+  machine?:Machine
+  angle?:number
+  reach?:number
+  ms?:number
+}
+
+// Shared by the build catalogue and live deck, with the pivot at deck height.
+export function MachineModel({kind,reduced=false,machine,angle=Math.PI,reach=2.41,ms=0}:ModelProps) {
+  const wire=useRef<Mesh>(null)
+  const hook=useRef<Group>(null)
+  const contents=useRef<Group>(null)
+  const head=useRef<Group>(null)
+  const bale=useRef<Mesh>(null)
+  const speed=machine?.speed ?? 1, capacity=machine?.capacity ?? 1
+  const base=useCallback(()=>{
+    if (kind==='depot') return depot(capacity)
+    if (kind==='crane') return crane(reach,speed,capacity)
+    return recyclingLine()
+  },[kind,reach,speed,capacity])
+  const active=!!machine?.due
+  const phase=machine && active
+    ? MathUtils.clamp((ms-machine.started)/Math.max(1,machine.due-machine.started),0,1)
+    : 0
+  useFrame((_,dt)=>{
+    if (wire.current && hook.current && contents.current) {
+      // Lower the grapple to the sea, then recover the visible cargo.
+      const dip = MathUtils.smoothstep(phase,.035,.43)-MathUtils.smoothstep(phase,.54,.902)
+      const target = 1.694-(reduced?0:dip*1.859)
+      const y=MathUtils.damp(hook.current.position.y,target,17,dt)
+      hook.current.position.y=y
+      hook.current.rotation.y=reduced?0:dip*1.39
+      wire.current.position.y=(2.169+y)/2
+      wire.current.scale.y=2.169-y
+      contents.current.visible=active && phase>.453 && phase<.98
+    }
+    if (head.current && bale.current) {
+      const down = reduced ? 0 : Math.sin(phase*Math.PI)**6
+      head.current.position.y=MathUtils.damp(head.current.position.y,1.05-.339*down,17,dt)
+      bale.current.visible=active && phase>.54
+      bale.current.position.z=reduced ? .88 : .51+MathUtils.smoothstep(phase,.58,.96)*.67
+    }
   })
+  if(kind==='depot') return <Assembly make={base}/>
+  if(kind==='crane') return (
+    <group rotation={[0,angle,0]}>
+      <Assembly make={base}/>
+      <mesh position={[reach,1.94,0]} ref={wire}>
+        <cylinderGeometry args={[.023,.023,1,6]}/>
+        <meshStandardMaterial color="#152b3f"/>
+      </mesh>
+      <group ref={hook} position={[reach,1.694,0]}>
+        <Assembly make={grapple}/>
+        <group ref={contents} visible={false} scale={1+Math.min(5,capacity-1)*.063}>
+          <Assembly make={salvage}/>
+        </group>
+      </group>
+    </group>
+  )
   return (
-    <group ref={cloth} position={[-.538,3.588,-1.959]}>
-      <mesh position={[-.242,0,0]} castShadow>
-        <boxGeometry args={[.485,.26,.025]} />
-        <meshStandardMaterial color="#ff5924" />
+    <group position={[-.047,0,-.264]} scale={.932}>
+      <Assembly make={base}/>
+      <group ref={head} position={[0,1.05,0]}>
+        <Assembly make={pressHead}/>
+      </group>
+      <mesh ref={bale} visible={false} position={[0,.609,.55]} castShadow>
+        <boxGeometry args={[.647,.122,.41]}/>
+        <meshStandardMaterial color="#72e6d9"/>
       </mesh>
-      <mesh position={[-.146,0,0]}>
-        <boxGeometry args={[.077,.263,.028]} />
-        <meshStandardMaterial color="#fff4d5" />
-      </mesh>
+      {capacity>1 && <Assembly make={cylinderUpgrade}/>}
+      {Array.from({length:Math.floor(speed/2)},(_,i)=>
+        <mesh key={i} position={[-.754,.661+i*.115,.201]}>
+          <boxGeometry args={[.08,.06,.394]}/><meshBasicMaterial color="#60fff1"/>
+        </mesh>)}
     </group>
   )
 }
 
-export function Platform({ game, reduced, onSelect }: PlatformProps) {
-  const root = useRef<Group>(null)
-  const cable = useRef<Mesh>(null)
-  const net = useRef<Group>(null)
-  const ram = useRef<Group>(null)
-  const rotor = useRef<Group>(null)
-  const radar = useRef<Group>(null)
-  const { owned } = game
-  const poweredPress = owned.T || game.module === 'C'
-  const poweredSonar = owned.T || game.module === 'S'
-
-  // Follow the worker's cycle. Animations never advance the economic clock.
-  useFrame(({clock}, dt) => {
-    const time = clock.elapsedTime
-    const cycle = (game.ms % intervalMs) / intervalMs
-    const lifting = Math.sin(Math.PI * cycle) ** 2
-    const active = game.armed || owned.D
-    if (root.current) {
-      root.current.position.y = reduced ? 0 : .021*Math.sin(time*1.41)
-      root.current.rotation.z = reduced ? 0 : .0039*Math.sin(time*1.17)
-    }
-    if (net.current && cable.current) {
-      const height = owned.D ? 3.35 : game.armed ? 2.45-lifting*1.32 : 2.45
-      const y = reduced ? 2.45 : MathUtils.damp(net.current.position.y,height,8,dt)
-      net.current.position.y = y
-      net.current.rotation.y = reduced ? 0 : .18*Math.sin(time*1.46)
-      cable.current.position.y = (3.95+y)/2
-      cable.current.scale.y = 3.95-y
-    }
-    if (ram.current) {
-      const stroke = poweredPress ? .323 : .236
-      const target = active && !reduced ? 1-stroke*Math.sin(cycle*Math.PI*2)**8 : 1
-      ram.current.position.y = MathUtils.damp(ram.current.position.y,target,17,dt)
-    }
-    if (rotor.current && !reduced) rotor.current.rotation.y += dt*1.84
-    if (radar.current && !reduced && poweredSonar) radar.current.rotation.y += dt*.86
+function ConstructionMark({highlight, reduced}:{highlight:boolean; reduced:boolean}) {
+  const cross=useRef<Group>(null)
+  const fill=useRef<MeshBasicMaterial>(null)
+  useFrame(({clock})=>{
+    if (!cross.current) return
+    const blink=reduced?0:Math.sin(clock.elapsedTime*3.4)
+    cross.current.position.y=highlight ? .194+.035*blink : .064
+    if (fill.current) fill.current.opacity=.64+.071*blink
   })
-
-  return (
-    <group ref={root} onClick={event => {event.stopPropagation(); onSelect()}}>
-      <Assembly make={pontoon} />
-      <Assembly make={workshop} />
-      <Assembly make={cargo} />
-      <Assembly make={crane} />
-      <SignalFlag reduced={reduced} />
-      <mesh ref={cable} position={[hookX,3.2,hookZ]} castShadow>
-        <cylinderGeometry args={[.025,.025,1,6]} />
-        <meshStandardMaterial color="#152b3f" />
+  return <>
+    {highlight && <>
+      <mesh position={[0,.052,0]} rotation={[-Math.PI/2,0,0]}>
+        <planeGeometry args={[1.899,1.899]}/>
+        <meshBasicMaterial ref={fill} color="#00c8c0" transparent opacity={.64} depthWrite={false}/>
       </mesh>
-      <group ref={net} position={[hookX,2.45,hookZ]}>
-        <Assembly make={dipNet} />
-      </group>
-      <group position={[2.044,.61,.596]}>
-        <Assembly make={recyclingLine} />
-        <group ref={ram} position={[0,1,0]}>
-          <Assembly make={pressHead} />
-        </group>
-        {owned.C && <>
-          <Assembly make={cylinderUpgrade} />
-          <mesh position={[.85,1.357,.248]}>
-            <boxGeometry args={[.129,.087,.134]} />
-            <meshBasicMaterial color={poweredPress ? '#56ffc4' : '#29505e'} />
-          </mesh>
-        </>}
-        {game.raw > 0 && (
-          <mesh position={[0,1.892,0]} castShadow>
-            <dodecahedronGeometry args={[.265+game.raw*.009,0]} />
-            <meshStandardMaterial color="#926fa8" flatShading />
-          </mesh>
-        )}
-      </group>
-      {owned.D && <Assembly make={dock} />}
-      {owned.E && <Assembly make={gangway} />}
-      {owned.S && (
-        <group ref={radar} position={[.711,2.634,-1.673]}>
-          <Assembly make={sonar} />
-        </group>
-      )}
-      {owned.T && (
-        <group position={[2.58,.613,-1.272]}>
-          <mesh castShadow receiveShadow position={[0,.157,0]}>
-            <cylinderGeometry args={[.484,.608,.314,10]} />
-            <meshStandardMaterial color="#254864" flatShading />
-          </mesh>
-          <mesh castShadow position={[0,1.01,0]}>
-            <cylinderGeometry args={[.114,.242,1.422,8]} />
-            <meshStandardMaterial color="#fff6e2" flatShading />
-          </mesh>
-          <group ref={rotor} position={[0,1.661,0]}>
-            <Assembly make={turbine} />
+      <group position={[0,.082,0]}><Assembly make={buildMark} glow="#52fff2"/></group>
+    </>}
+    <group ref={cross} scale={highlight ? 1 : .543} position={[0,.064,0]}>
+      <mesh>
+        <boxGeometry args={[.709,.023,.145]}/>
+        <meshBasicMaterial color={highlight?'#ffffff':'#8ba9ae'}/>
+      </mesh>
+      <mesh position={[0,.001,0]}>
+        <boxGeometry args={[.145,.023,.709]}/>
+        <meshBasicMaterial color={highlight?'#ffffff':'#8ba9ae'}/>
+      </mesh>
+    </group>
+  </>
+}
+
+function Cell({slot,game,building,reduced,onSlot}:Omit<PlatformProps,'onSelect'> & {slot:number}) {
+  const [hover,setHover]=useState(false)
+  const {cols,rows}=grid(game.level)
+  const {x,z,angle,reach}=place(slot,cols,rows)
+  const machine=game.machines.find(m=>m.slot===slot)
+  const highlight=hover || (building && !machine)
+  return (
+    <group position={[x,.613,z]}
+      onClick={e=>{e.stopPropagation();onSlot(slot)}}
+      onPointerOver={e=>{e.stopPropagation();setHover(true)}}
+      onPointerOut={()=>setHover(false)}>
+      <Assembly make={deckTile}/>
+      {machine ?
+        <>
+          <group position={[0,.043,0]}>
+            <MachineModel key={machine.id} kind={machine.kind} machine={machine}
+              ms={game.ms} angle={angle} reach={reach} reduced={reduced}/>
           </group>
-        </group>
-      )}
+          {highlight && <group position={[0,.068,0]}><Assembly make={buildMark} glow="#13d8cc"/></group>}
+        </> : <ConstructionMark highlight={highlight} reduced={reduced}/>}
+    </group>
+  )
+}
+
+export function Platform({ game, reduced, onSelect, building, onSlot }: PlatformProps) {
+  const root=useRef<Group>(null)
+  const flag=useRef<Group>(null)
+  const lamp=useRef<MeshBasicMaterial>(null)
+  const {cols,rows}=grid(game.level)
+  const hull=useCallback(()=>pontoon(cols,rows),[cols,rows])
+  const processing=game.processingUntil>game.ms
+  useFrame(({clock})=>{
+    const time=clock.elapsedTime
+    if(root.current){
+      root.current.position.y=reduced?0:.024*Math.sin(1.37*time)
+      root.current.rotation.z=reduced?0:.004*Math.sin(1.14*time)
+    }
+    if(flag.current) flag.current.rotation.y=reduced?0:.171*Math.sin(time*3.3)
+    if(lamp.current) lamp.current.opacity=processing&&!reduced ? .69+.31*Math.cos(time*12) : 1
+  })
+  return (
+    <group ref={root} onClick={e=>{e.stopPropagation(); onSelect()}}>
+      <Assembly make={hull}/>
+      <group position={[.1-cols*pitch/2,1.775,-.176-rows*pitch/2]} ref={flag}>
+        <mesh position={[-.26,0,0]} castShadow>
+          <boxGeometry args={[.522,.254,.029]}/><meshStandardMaterial color="#ff5825"/>
+        </mesh>
+        <mesh position={[-.165,0,0]}>
+          <boxGeometry args={[.076,.254,.034]}/><meshStandardMaterial color="#fff4d5"/>
+        </mesh>
+      </group>
+      <group position={[0,.599,rows*pitch/2+.24]}>
+        <Assembly make={terminal}/>
+        <mesh position={[0,.321,.299]}>
+          <boxGeometry args={[.488,.053,.024]}/>
+          <meshBasicMaterial ref={lamp} transparent color={processing?'#fff16d':game.stock?'#54ffdb':'#428ba9'}/>
+        </mesh>
+      </group>
+      {Array.from({length:cols*rows},(_,i)=>{
+        const slot=Math.floor(i/cols)*5+i%cols
+        return <Cell key={slot} slot={slot} game={game} reduced={reduced} building={building} onSlot={onSlot}/>
+      })}
     </group>
   )
 }

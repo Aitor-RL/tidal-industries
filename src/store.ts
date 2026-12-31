@@ -1,12 +1,11 @@
 import { create } from 'zustand'
-import { newGame, type Project, type Zone } from './domain/game'
+import { newGame, type Command, type Project, type Zone } from './domain/game'
 import type { Input, Reply, Report, Request, Snapshot, Speed } from './worker/protocol'
 
 interface GameStore extends Snapshot {
   report: Report | null
   notice: string | null
-  cast(): void
-  hold(held: boolean): void
+  dispatch(command: Command): void
   buy(id: Project): void
   setRoute(zone: Zone | 'auto'): void
   setModule(next: 'S' | 'C'): void
@@ -47,7 +46,7 @@ function downloadSave(text: string) {
   const a = document.createElement('a')
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   a.href = url
-  a.download = 'tidal-industries-' + new Date().toISOString().slice(0, 10) + '.json'
+  a.download = 'tidal-expedicion-' + new Date().toISOString().slice(0, 10) + '.json'
   a.click()
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
@@ -55,8 +54,7 @@ function downloadSave(text: string) {
 export const useGame = create<GameStore>(() => ({
   game: newGame(), speed: 1, status: 'loading', savedAt: null, warning: null,
   notice: null, report: null,
-  cast: () => send({ type: 'cast' }),
-  hold: held => send({ type: 'hold', held }),
+  dispatch: command => send(command),
   buy: id => send({ type: 'buy', id }),
   setRoute: zone => send({ type: 'route', zone }),
   setModule: next => send({ type: 'module', next }),
@@ -96,18 +94,15 @@ function createSession(temporary: boolean) {
   }
   const visibility = () => send({ type: 'visibility', hidden: document.hidden })
   const onHide = () => send({ type: 'visibility', hidden: true })
-  const onBlur = () => send({ type: 'hold', held: false })
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('pagehide', onHide)
   window.addEventListener('pageshow', visibility)
-  window.addEventListener('blur', onBlur)
   send({ type: 'start', temporary, hidden: document.hidden })
 
   return () => {
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', onHide)
     window.removeEventListener('pageshow', visibility)
-    window.removeEventListener('blur', onBlur)
     worker.onmessage = null
     worker.onerror = null
     worker.terminate()
@@ -139,7 +134,7 @@ export function startGame(): () => void {
     useGame.setState({ status: 'loading', warning: null, report: null, notice: null })
     if (!navigator.locks) return open(true)
     try {
-      await navigator.locks.request('tidal-industries:save', { ifAvailable: true }, lock => {
+      await navigator.locks.request('tidal-industries:expedition:save', { ifAvailable: true }, lock => {
         if (disposed) return
         if (!lock) {
           useGame.setState({ status: 'locked', warning: 'La bahía está abierta en otra pestaña. Ciérrala y vuelve a intentarlo.' })

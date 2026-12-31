@@ -1,5 +1,7 @@
 # Hoja de ruta por hitos
 
+**Revisión v0.2.** Tras la primera revisión del propietario se han adelantado colocación, economía comercial y mejoras individuales. La [entrega de Expedición](EXPEDITION.md) incluye alcance, criterios nuevos y pendientes. La tabla histórica de v0.1 no representa resultados de QA.
+
 Plan para una persona con apoyo puntual por especialidad. Las cifras son rangos iniciales de jornadas de trabajo efectivo, sin fechas comprometidas, reclutamiento, esperas externas ni revisiones extraordinarias. Revisarlas al cerrar cada hito. La [decisión D11](DECISIONS.md) adelanta la entrega de una vista previa local a las validaciones de H0–H5. Las casillas de aceptación siguen pendientes de evidencia.
 
 ## P0 · Preproducción y prueba de papel — H0 · 1–3 jornadas de validación

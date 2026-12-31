@@ -1,22 +1,22 @@
 # Tidal Industries
 
-**Primera versión jugable local · v0.1 · 31 de diciembre de 2026**
+**Expedición · vista previa local v0.2**
 
-Incremental para navegador de escritorio, para una persona. Nombre provisional. Pendiente de la primera revisión del propietario, con pruebas y publicación aplazadas.
+Incremental isométrico para una persona con controles de ratón, teclado y gestos táctiles. El propietario revisó la primera versión y solicitó un inicio manual, una balsa ampliable y máquinas individuales de estilo futurista. Pruebas de juego y publicación pendientes.
 
-Una grúa, dos bocanas y una marea que cambia cada minuto y medio. Para devolver la vida a una ensenada tendrás que dejar pasar su mejor oportunidad de pesca de residuos. Si preparas bien la fábrica, seguirá trabajando mientras vuelve el arrecife.
+La referencia actual es [Expedición](docs/EXPEDITION.md). Los documentos de preproducción v0.1 describen el diseño original. Las diferencias de Expedición tienen prioridad para esta versión.
 
 ## Por dónde empezar
 
-1. Abrir [la partida local](http://127.0.0.1:4173/). Mantener pulsado **Lanzar red** hasta conseguir 12 placas, abrir **Taller** y construir el robot. Usar el botón **1×** para acelerar a 2× o 5×. El diario explica los pasos siguientes.
-2. Comparar [las dos partidas de papel](docs/ECONOMY.md). La sonda primero da un recorrido de 17 min y el cilindro primero, uno de 14 min 30 s. Son cálculos con órdenes puntuales, pendientes de prueba con jugadores.
-3. Revisar [el límite del MVP y sus pruebas](docs/MVP.md). La revisión de esta vista previa local se adelanta a la validación del MVP.
+1. Abrir [Expedición](http://127.0.0.1:4173/). Arrastrar residuos a la balsa y deslizar la palanca hacia la derecha. Dos cargas completas permiten comprar una grúa.
+2. Elegir una máquina en **Tienda** y tocar un hueco libre. En **Balsa** se puede ampliar la plataforma y consultar las casillas. Pulsar sobre una máquina abre sus mejoras individuales.
+3. La [versión clásica](http://127.0.0.1:4173/clasico/) está conservada en este equipo con su partida original y sus propios precios. Las dos partidas son independientes.
 
 ## Desarrollo local
 
 Se usaron Node 22.23.2 y npm 10.9.0. Desde esta carpeta, en una nueva instalación, ejecutar `npm ci --legacy-peer-deps`. Para desarrollo con recarga usar `npm run dev`. Para la vista previa usar `npm run build` y luego `npm run preview`. La vista previa se sirve solo en 127.0.0.1, puerto 4173. Para cerrarla desde una terminal interactiva, pulsar Ctrl+C.
 
-El guardado IndexedDB se asocia a la dirección exacta. La versión de desarrollo usa otro puerto. Exportar en Ajustes antes de cambiar de origen. Se necesita un navegador moderno con WebGL 2 y aceleración gráfica. Para una revisión futura están previstos `npm run typecheck` y `npm test` con Vitest. Las pruebas aún no se han escrito ni ejecutado.
+El guardado IndexedDB se asocia a la dirección exacta. La versión de desarrollo usa otro puerto. Exportar en Ajustes antes de cambiar de origen. Se necesita un navegador moderno con WebGL 2 y aceleración gráfica. El servidor de vista previa es privado a este PC. La interfaz táctil está pendiente de validación en dispositivos físicos. El comando de compilación de tipos es `npm run typecheck`. Las pruebas de Vitest aún no se han escrito ni ejecutado.
 
 | Pregunta | Documento |
 |---|---|

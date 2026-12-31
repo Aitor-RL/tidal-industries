@@ -6,7 +6,6 @@ export type Input =
   | Command
   | { type: 'start'; temporary: boolean; hidden: boolean }
   | { type: 'visibility'; hidden: boolean }
-  | { type: 'hold'; held: boolean }
   | { type: 'speed'; speed: Speed }
   | { type: 'export' | 'reset' | 'save' }
   | { type: 'import'; text: string }
@@ -23,6 +22,8 @@ export interface Report {
   skippedMs: number
   plates: number
   rawDelta: number
+  earned: number
+  stockDelta: number
   restored: Zone[]
 }
 

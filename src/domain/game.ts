@@ -1,9 +1,17 @@
+import { advanceFactory, factoryCommand, newFactory, type Factory, type FactoryCommand } from './factory'
+
+export {
+  grid, validSlot, maxLevel, maxUpgrade, manualLimit, unitValue, stockLimit, output, processingTime,
+  clusterCount, pickupCooldown, pickupAmount, cycleTime, expansionCost, price, upgradeCost, refund,
+  type Kind, type Machine, type Attribute,
+} from './factory'
+
 export type Zone = 'A' | 'B'
 export type Project = Zone | 'C' | 'D' | 'E' | 'F' | 'S' | 'T'
 export type Reef = 'open' | 'queued' | 'resting' | 'done'
 export const zones: Zone[] = ['A', 'B']
 export const costs: Record<Project, number> = {
-  D: 12, E: 36, S: 36, C: 36, T: 24, A: 96, B: 96, F: 108,
+  D: 60, E: 120, S: 160, C: 160, T: 240, A: 480, B: 480, F: 1200,
 }
 export const names: Record<Project, string> = {
   D: 'Robot recolector', E: 'Pasarela a Canal', S: 'Sonda de corriente',
@@ -23,7 +31,7 @@ interface Statistics {
   autoTrips: number
 }
 
-export interface Game extends Statistics {
+export interface Game extends Statistics, Factory {
   owned: Record<Project, boolean>
   plates: number
   raw: number
@@ -40,6 +48,7 @@ export interface Game extends Statistics {
 
 export function newGame(): Game {
   return {
+    ...newFactory(),
     ms: 0, plates: 0, raw: 0, armed: false,
     owned: { D: false, E: false, S: false, C: false, T: false, A: false, B: false, F: false },
     reefs: { A: 'open', B: 'open' }, strong: 'A', fixed: 'A',
@@ -57,7 +66,9 @@ export function requirement(g: Game, id: Project): string | null {
     return 'Proyecto completado'
   }
   switch (id) {
-    case 'D': return null
+    case 'D':
+      if (g.level < 2) return 'Amplía la balsa al nivel 2'
+      return g.machines.some(m => m.kind === 'crane') ? null : 'Instala una grúa'
     case 'E': return o.D ? null : 'Necesitas el robot recolector'
     case 'S':
     case 'C': return o.E ? null : 'Construye la pasarela a Canal'
@@ -86,14 +97,14 @@ function production(g: Game) {
   const tracking = sonar && g.follow && !diverted
   const route = diverted ? other(g.strong) : tracking ? g.strong : g.fixed
   const passive = g.reefs[other(route)] === 'done' ? 1 : 0
-  const offer = !g.owned.D ? (g.armed ? 2 : 0)
+  const offer = !g.owned.D ? 0
     : !g.owned.E ? 2 : (route === g.strong ? 3 : 1) + passive
   return { route, tracking, diverted, sonar, cylinder, offer, passive, capacity: cylinder ? 3 : 2 }
 }
 
 export function view(g: Game) {
   const flow = production(g)
-  const reason = !g.owned.D ? 'Recogida manual'
+  const reason = !g.owned.D ? 'Ruta del robot inactiva'
     : !g.owned.E ? 'Ruta a la dársena'
     : flow.diverted ? 'Desvío por reposo del arrecife'
     : flow.tracking ? 'Seguimiento de la corriente fuerte' : 'Destino fijo'
@@ -108,7 +119,7 @@ export function view(g: Game) {
 }
 
 export type Command =
-  | { type: 'cast' }
+  | FactoryCommand
   | { type: 'buy'; id: Project }
   | { type: 'route'; zone: Zone | 'auto' }
   | { type: 'module'; next: 'S' | 'C' }
@@ -116,9 +127,6 @@ export type Command =
 export function command(g: Game, action: Command): { game: Game; error?: string } {
   const reject = (error: string) => ({ game: g, error })
   switch (action.type) {
-    case 'cast':
-      if (g.owned.D) return reject('El robot ya recoge por ti')
-      return { game: g.armed ? g : { ...g, armed: true } }
     case 'route':
       if (!g.owned.E) return reject('Construye la pasarela para elegir destino')
       if (action.zone === 'auto') {
@@ -151,18 +159,18 @@ export function command(g: Game, action: Command): { game: Game; error?: string 
       }
       return { game }
     }
+    default: return factoryCommand(g, action)
   }
 }
 
 // Trabaja solo sobre la copia creada por advance. La fase saliente siempre cobra el último viaje.
-function settle(next: Game, held: boolean) {
+function settle(next: Game) {
   const { offer, capacity, tracking } = production(next)
   const loaded = Math.min(next.raw + offer, hopperLimit)
   const processed = Math.min(loaded, capacity)
   next.raw = loaded - processed
   next.plates += processed
   next.produced += processed
-  next.armed = held && !next.owned.D
   next.history.push(processed)
   if (next.history.length > 12) next.history.shift()
   if (next.owned.D) next.trips++
@@ -174,14 +182,26 @@ function settle(next: Game, held: boolean) {
   if (next.reefs[next.strong] === 'queued') next.reefs[next.strong] = 'resting'
 }
 
-export function advance(g: Game, durationMs: number, held = false): Game {
+// El robot tiene una tolva y una prensa propias. Ni uno ni otra mueven el
+// inventario comercial. Su pronóstico solo incluye las placas de esta ruta.
+function advanceRoute(g: Game, durationMs: number): Game {
   if (durationMs <= 0) return g
   const next = { ...g, ms: g.ms + durationMs }
   const count = Math.floor((g.ms % intervalMs + durationMs) / intervalMs)
   if (count === 0) return next
   next.reefs = { ...g.reefs }
   next.history = [...g.history]
-  for (let i = 0; i < count; i++) settle(next, held)
+  for (let i = 0; i < count; i++) settle(next)
+  return next
+}
+
+export function advance(g: Game, durationMs: number): Game {
+  if (durationMs <= 0) return g
+  const next = advanceRoute(g, durationMs)
+  if (next.processingUntil || next.machines.length) {
+    next.machines = g.machines.map(m => ({ ...m }))
+    advanceFactory(next, next.ms)
+  }
   return next
 }
 
@@ -191,9 +211,9 @@ export function forecast(g: Game, z: Zone) {
   const started = g.reefs[z] === 'resting'
   const waitMs = started ? 0 : phaseMs + (z === g.strong ? phaseLength * intervalMs : 0)
   const durationMs = started ? phaseMs : phaseLength * intervalMs
-  const base = advance(g, waitMs)
+  const base = advanceRoute(g, waitMs)
   const output = (state: Reef) =>
-    advance({ ...base, reefs: { ...base.reefs, [z]: state } }, durationMs).produced - base.produced
+    advanceRoute({ ...base, reefs: { ...base.reefs, [z]: state } }, durationMs).produced - base.produced
   return {
     waitMs, durationMs, withRest: output('resting'), withoutRest: output('open'),
     rawAtStart: base.raw,

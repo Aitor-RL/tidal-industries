@@ -98,7 +98,7 @@ function playChange(before: Game, next: Game) {
   if (restored || (!before.victory && next.victory)) {
     burst(650, 2000, 1.4, 0.28, 1.9)
     burst(920, 920, 1, 0.9, 40)
-  } else if (next.plates < before.plates) {
+  } else if (next.plates < before.plates || next.cash < before.cash) {
     burst(390, 160, 0.32, 0.8, 2)
     burst(1250, 1250, 0.26, 0.58, 12)
   } else if (before.strong !== next.strong) {
@@ -107,7 +107,7 @@ function playChange(before: Game, next: Game) {
   } else if (before.produced < next.produced) {
     burst(215, 72, 0.24, 0.7, 1.7)
     burst(2200, 940, 0.14, 0.11, 1.4)
-  } else if (next.armed && !before.armed) {
+  } else if (next.stock > before.stock || (next.processingUntil && !before.processingUntil)) {
     burst(500, 2200, 0.42, 0.38, 0.9)
   }
 }

@@ -1,8 +1,13 @@
-import { costs, intervalMs, phaseLength, zones, type Game, type Project } from '../domain/game'
+import {
+  costs, intervalMs, phaseLength, zones, clusterCount, maxLevel, maxUpgrade, manualLimit,
+  processingTime, pickupCooldown, cycleTime, validSlot, stockLimit, unitValue,
+  type Game, type Project,
+} from '../domain/game'
 
 export interface Save {
-  schema: 1
-  balance: 1
+  edition: 'expedition'
+  schema: 2
+  balance: 2
   id: string
   revision: number
   at: number
@@ -13,19 +18,52 @@ const projects = Object.keys(costs) as Project[]
 const isCount = (n: unknown, limit = 1e14) =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= limit
 
+function validFactory(g: Game) {
+  if (!isCount(g.level, maxLevel) || !g.level || !isCount(g.earned) ||
+      !isCount(g.cash, g.earned) || !isCount(g.nextMachineId) || !g.nextMachineId) return false
+  // El excedente de un depósito vendido puede superar temporalmente el límite de la balsa.
+  if (!isCount(g.stock, 100 + 20 * 24 * maxUpgrade)) return false
+  if (!Array.isArray(g.readyAt) || g.readyAt.length !== clusterCount ||
+      g.readyAt.some(at => !isCount(at, g.ms + pickupCooldown))) return false
+  if (!isCount(g.processingQty, manualLimit(g)) || !isCount(g.processingUntil, g.ms + processingTime)) return false
+  if (g.processingQty === 0 ? g.processingUntil !== 0 : g.processingUntil <= g.ms) return false
+  if (!Array.isArray(g.machines) || g.machines.length > 20) return false
+  const slots = new Set<number>()
+  let spent = 0
+  let lastId = 0
+  for (const m of g.machines) {
+    if (!m || !isCount(m.id) || m.id <= lastId || m.id >= g.nextMachineId) return false
+    lastId = m.id
+    if (!validSlot(g.level, m.slot) || slots.has(m.slot)) return false
+    slots.add(m.slot)
+    if (!['crane', 'mill', 'depot'].includes(m.kind) || !isCount(m.invested, g.earned) ||
+        !m.invested || !isCount(m.capacity, maxUpgrade) || !m.capacity ||
+        !isCount(m.speed, maxUpgrade) || !m.speed) return false
+    spent += m.invested
+    if (!isCount(m.started, g.ms) || !isCount(m.due, g.ms + cycleTime(m))) return false
+    if (m.kind === 'depot' && (m.speed !== 1 || m.due !== 0)) return false
+    if (m.due === 0) {
+      if (m.started !== 0 || (m.kind === 'mill' && g.stock > 0) ||
+          (m.kind === 'crane' && g.stock < stockLimit(g))) return false
+    } else if (m.due <= g.ms || m.due - m.started !== cycleTime(m)) return false
+  }
+  if (spent + g.cash > g.earned || g.earned > g.produced * unitValue(g)) return false
+  return g.earned >= Math.max(0, g.produced - g.trips * 3) * 5
+}
+
 function validGame(g: Game): boolean {
   if (!g || !isCount(g.ms) || !isCount(g.raw, 24) || !isCount(g.plates) || !isCount(g.produced)) return false
   const cycles = Math.floor(g.ms / intervalMs)
-  if (!isCount(g.trips, cycles) || !isCount(g.autoTrips, g.trips) || g.produced > cycles * 3) return false
+  if (!isCount(g.trips, cycles) || !isCount(g.autoTrips, g.trips) || !validFactory(g)) return false
   if (!isCount(g.left, phaseLength) || !g.left || !zones.includes(g.strong) || !zones.includes(g.fixed)) return false
-  if (typeof g.armed !== 'boolean' || typeof g.follow !== 'boolean') return false
+  if (g.armed !== false || typeof g.follow !== 'boolean') return false
   if (!Array.isArray(g.history) || g.history.length !== Math.min(cycles, 12) ||
       g.history.some(n => !isCount(n, 3))) return false
   const o = g.owned
   if (!o || !g.reefs || projects.some(id => typeof o[id] !== 'boolean')) return false
   const spent = projects.reduce((sum, id) => sum + (o[id] ? costs[id] : 0), 0)
   if (g.plates + spent !== g.produced) return false
-  if (o.D ? g.armed : (o.E || g.trips > 0)) return false
+  if (o.D ? g.level < 2 : (o.E || g.trips > 0 || g.raw > 0)) return false
   if (!o.E && (o.S || o.C || g.fixed !== 'A' || g.strong !== 'A' || g.left !== phaseLength)) return false
   if (o.T && !(o.S && o.C)) return false
   if ((o.S || o.C) && !o.T) {
@@ -52,10 +90,14 @@ export class IncompatibleSave extends Error {}
 
 export function decode(input: unknown): Save {
   const s = input as Save
-  if (s && (s.schema > 1 || s.balance > 1)) {
+  if (s && Number(s.schema) === 1) {
+    throw new IncompatibleSave('Abre esta partida en el modo clásico. Tu expedición continúa intacta.')
+  }
+  if (s && (s.schema > 2 || s.balance > 2)) {
     throw new IncompatibleSave('La partida pertenece a una versión más reciente.')
   }
-  if (!s || s.schema !== 1 || s.balance !== 1 || typeof s.id !== 'string' || s.id.length > 100 ||
+  if (!s || s.edition !== 'expedition' || s.schema !== 2 || s.balance !== 2 ||
+      typeof s.id !== 'string' || s.id.length > 100 ||
       !isCount(s.at) || !isCount(s.revision) || !validGame(s.game)) {
     throw new Error('Partida dañada o incompatible.')
   }
@@ -66,7 +108,7 @@ export function decode(input: unknown): Save {
 // Al recuperarse de un fallo, la anterior siempre es la última que superó la validación.
 export function openSaves(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open('tidal-industries', 1)
+    const request = indexedDB.open('tidal-industries-expedition', 1)
     request.onupgradeneeded = () => request.result.createObjectStore('saves')
     request.onerror = () => reject(request.error)
     request.onblocked = () => reject(new Error('Almacenamiento ocupado'))

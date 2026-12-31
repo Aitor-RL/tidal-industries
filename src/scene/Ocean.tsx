@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import type { Game, Zone } from '../domain/game'
+import { grid, pickupAmount, type Game, type Zone } from '../domain/game'
 import { headland, reefs, Scenery, seaweed, Model } from './nature'
 
 type OceanProps = {
@@ -9,6 +9,19 @@ type OceanProps = {
   low: boolean
   reduced: boolean
   onZone: (zone: Zone) => void
+  onGrab: (index: number, x: number, y: number, pointerId: number) => void
+  dragging: number | null
+  blocked: boolean
+}
+
+function raftSize(level: number) {
+  const {cols, rows} = grid(level)
+  return {width: cols * 2.25 + .8, depth: rows * 2.25 + .8}
+}
+
+export function seaScale(level: number): number {
+  const {width, depth} = raftSize(level)
+  return Math.max(.86, (width * .83 + depth * .55) / 9.3)
 }
 
 // The island grouping is laid out in the horizontal plane of the camera.
@@ -18,10 +31,11 @@ const markers: Record<Zone, [number, number, number]> = {
   B: [5.797,0,-2.926],
 }
 const surfaceVertex = `
+  uniform float seaSize;
   varying vec2 world;
   void main() {
     vec4 p = modelMatrix * vec4(position, 1.);
-    world = p.xz;
+    world = p.xz / seaSize;
     gl_Position = projectionMatrix * viewMatrix * p;
   }
 `
@@ -32,6 +46,7 @@ const surfaceFragment = `
   uniform vec2 strong;
   uniform vec2 a;
   uniform vec2 b;
+  uniform vec2 halfRaft;
   varying vec2 world;
 
   float hash(vec2 p) {
@@ -117,10 +132,10 @@ const surfaceFragment = `
       water += .38 * glints(p*vec2(1.54,2.6)+.38,t*.76);
     #endif
 
-    vec2 d = abs(world)-vec2(3.77,2.65);
-    float hull = length(max(d,0.)) + min(max(d.x,d.y),0.);
+    vec2 d = abs(world) - halfRaft + .16;
+    float hull = length(max(d,0.)) + min(max(d.x,d.y),0.) - .16;
     float buoy = min(inletA,inletB)-.29;
-    water *= 1.-.33*(1.-smoothstep(-.07,1.08,hull+.13*(swell-.5)));
+    water *= 1.-.39*(1.-smoothstep(-.06,.87,hull+.15*(swell-.5)));
     water *= 1.-.21*(1.-smoothstep(-.01,.5,buoy));
 
     float coast = min(min(bankDist,buoy),hull);
@@ -142,12 +157,18 @@ const surfaceFragment = `
 function Surface({low, reduced, game}: Pick<OceanProps, 'low'|'reduced'|'game'>) {
   const uniforms = useMemo(() => ({
     seconds: {value: 0},
+    seaSize: {value: 1},
+    halfRaft: {value: new THREE.Vector2()},
     restored: {value: new THREE.Vector2()},
     strong: {value: new THREE.Vector2()},
     a: {value: new THREE.Vector2(markers.A[0],markers.A[2])},
     b: {value: new THREE.Vector2(markers.B[0],markers.B[2])},
   }), [])
+  const {width, depth} = raftSize(game.level)
+  const scale = seaScale(game.level)
   useFrame((_, dt) => {
+    uniforms.seaSize.value = scale
+    uniforms.halfRaft.value.set(.5 * width / scale, .5 * depth / scale)
     if (!reduced) uniforms.seconds.value += Math.min(dt, .05)
     uniforms.restored.value.set(Number(game.reefs.A === 'done'), Number(game.reefs.B === 'done'))
     const active = game.owned.E && game.reefs[game.strong] !== 'resting'
@@ -275,7 +296,7 @@ function Ripples({strong, reduced}: {strong: boolean; reduced: boolean}) {
   </mesh>
 }
 
-function Buoy({zone, game, reduced, onZone}: Omit<OceanProps, 'low'> & {zone: Zone}) {
+function Buoy({zone, game, reduced, onZone}: Pick<OceanProps, 'game'|'reduced'|'onZone'> & {zone: Zone}) {
   const left = zone === 'A'
   const state = game.reefs[zone]
   const closed = state === 'resting'
@@ -300,62 +321,203 @@ function Buoy({zone, game, reduced, onZone}: Omit<OceanProps, 'low'> & {zone: Zo
 }
 
 function barrel(m: Model) {
-  const tilt: [number, number, number] = [0,.49,.98]
-  m.round('#7361ae',[0,.067,0],.203,.203,.51, tilt)
-  for (const i of [-1,1]) {
-    m.round('#424367',[-i*.133,.067+i*.101,i*.071],.221,.221,.053,tilt)
+  const tilt: [number, number, number] = [0,0,-.91]
+  function band(at: number, radius: number, height: number, color: string) {
+    m.round(color,[Math.sin(.91)*at,.20+Math.cos(.91)*at,0],radius,radius,height,tilt,12)
   }
-  m.round('#f1edcf',[0,.067,0],.207,.207,.145, tilt)
-  m.box('#e49657',[.48,.044,-.1],[.372,.087,.175],[0,-.55,0])
-  m.box('#66599a',[.64,.08,-.41],[.19,.151,.22],[.1,.38,-.16])
-  m.box('#fff1ce',[-.27,.065,.51],[.23,.14,.153],[.4,.74,.1])
-  m.box('#6c5d99',[.18,.025,-.53],[.26,.092,.146],[.23,1,.11])
+  band(0,.348,.875,'#ff5532')
+  band(0,.352,.176,'#fff2bc')
+  for (const i of [-1,1]) {
+    band(.414*i,.375,.069,'#2e3459')
+    band(.235*i,.358,.039,'#fcaf20')
+  }
+  band(.449,.303,.024,'#ff9132')
+  m.round(ink,[.375,.5,.136],.067,.067,.033,tilt,8)
+  m.box('#ffd043',[-.48,.087,.244],[.287,.184,.198],[.1,-.38,.26])
+  m.box('#ff8681',[.241,.083,.428],[.221,.128,.116],[0,.8,.2])
 }
 
 function crate(m: Model) {
-  m.box('#a55d37', [0,.069,0], [.45,.32,.4])
+  m.box('#ad5333', [0,.135,0], [.722,.526,.634])
   for (let i = -1; i < 2; i++) {
-    m.box('#df9355', [i*.139,.23,0],[.12,.038,.4])
-    m.box('#df9355', [i*.139,.111,.202],[.12,.231,.009])
+    m.box('#ffa842', [i*.226,.414,0],[.209,.057,.606])
+    m.box('#e57631', [i*.226,.181,.314],[.207,.459,.048])
   }
   for (const s of [-1,1]) {
-    m.box('#f4ba73', [0,.248,s*.163],[.458,.06,.062])
+    m.box('#ffd065', [0,.426,s*.31],[.82,.094,.084])
+    m.box('#ffd065', [s*.35,.263,.315],[.101,.453,.085])
+    m.box('#6b4256', [s*.196,.44,.0],[.075,.054,.642])
   }
-  m.box('#736198', [.54,.068,.23], [.234,.17,.268],[.43,.67,-.04])
-  m.box('#fff5d5', [-.57,.026,-.036], [.131,.09,.225],[0,-.43,0])
-  m.box('#ed7850', [.312,.056,.55], [.2,.156,.118],[.2,-.4,0])
+  m.box('#ffe196', [0,.233,.35],[.641,.088,.043],[0,0,-.46])
+  m.box('#ad78ff', [.514,.093,.162], [.196,.19,.207],[.43,.67,-.04])
+  m.box(cream, [-.56,.027,-.036], [.19,.14,.314],[0,-.43,0])
+}
+
+function cache(m: Model) {
+  const purple = '#9b49ef'
+  m.box('#312759',[0,.173,0],[.824,.578,.581])
+  m.box(purple,[0,.231,0],[.861,.318,.612])
+  m.box('#ba8aff',[0,.478,0],[.896,.124,.643])
+  for (const side of [-1,1]) {
+    m.box('#66339c',[side*.27,.241,0],[.119,.61,.654])
+    m.box('#f7ce49',[side*.27,.303,0],[.079,.55,.661])
+    m.box('#ffe771',[0,.37,side*.341],[.224,.226,.069])
+  }
+  m.box('#462c62',[0,.374,.387],[.073,.099,.034])
+  m.box('#fff6de',[0,.55,0],[.12,.057,.12],[0,Math.PI/4,0])
+  m.facet('#ff9f3e',[-.44,.062,.36],[.188,.161,.129])
+  m.facet('#fcdd43',[-.145,.044,.533],[.102,.072,.118])
 }
 
 function bottles(m: Model) {
-  m.round('#f9ffec', [0,.056,.0],.116,.116,.272,[0,0,Math.PI/2],8)
-  m.round('#c5dede', [.162,.056,0],.102,.045,.055,[0,0,Math.PI/2],8)
-  m.round('#ff6148', [.218,.056,0],.068,.068,.072,[0,0,Math.PI/2],8)
-  m.round('#6263a4', [0,.056,0],.119,.119,.155,[0,0,Math.PI/2],8)
-  m.box('#67619d', [.48,.041,-.09], [.138,.146,.19],[.2,-.7,0])
-  m.box('#f4e3c2', [.24,.027,.33], [.258,.106,.145],[.2,.43,0])
+  const tilt: [number, number, number] = [0,0,.98]
+  m.round('#f0ffeb', [.052,.214,0],.232,.244,.64,tilt)
+  m.round('#00bdc3', [.052,.214,0],.247,.248,.322,tilt)
+  m.round('#c0f1ee', [-.279,.437,0],.108,.228,.168,tilt)
+  m.round('#ff4534', [-.402,.518,0],.131,.131,.158,tilt)
+  m.round('#82fa59', [.236,.103,.38],.144,.156,.415,[0,0,-1.13],9)
+  m.round('#fdfbd8', [.45,.203,.38],.088,.114,.117,[0,0,-1.13],9)
+  m.box('#ffd950', [-.298,.122,.238], [.302,.197,.145],[.2,.63,.1])
 }
 
-const clusters: [number, number, number, typeof crate, Zone][] = [
-  [-7.17,-1.14,.91,crate,'A'],[-5.61,.12,.87,bottles,'A'],
-  [-5.87,2.61,1,barrel,'A'],[-3.61,4.93,.77,bottles,'A'],
-  [-6.22,-5.01,.66,bottles,'A'],[-4.53,-3.8,.72,barrel,'A'],
-  [6.91,-.97,.91,barrel,'B'],[5.33,.812,.84,crate,'B'],
-  [4.8,3.33,.91,bottles,'B'],[7.81,-3.84,.77,crate,'B'],
+function scrap(m: Model) {
+  // Battery housings and stacked, banded sheets of recycled alloy.
+  for (let j = 0; j < 3; j++) {
+    m.box(j===1 ? '#5472d0' : '#cce6ff', [0,.081+j*.129,0],[.839,.115,.551])
+  }
+  for (const side of [-1,1]) {
+    m.box('#242f62',[side*.271,.2,0],[.119,.429,.579])
+    m.box('#ffaa13',[side*.271,.234,0],[.073,.391,.595])
+  }
+  m.box('#fc5b7f',[.238,.073,.415],[.37,.153,.144],[.05,-.2,0])
+  m.box('#9b65ec',[-.423,.072,.318],[.23,.187,.246],[.12,.49,.12])
+  m.box('#49dff1',[0,.388,0],[.262,.073,.179])
+}
+
+export const flotsamLocations: readonly [number,number][] = [
+  [-4.47,-5.71], [-1.83,-6.69], [-6.13,-.31], [-5.38,2.97], [-3.23,4.97],
+  [4.92,-5.69], [5.93,-.33], [5.76,2.76], [4.07,5.04], [1.76,5.64],
 ]
 
-function Flotsam({game, reduced}: Pick<OceanProps, 'game'|'reduced'>) {
-  return <>{clusters.map(([x,z,scale,draw,zone], i) => {
-    if (game.reefs[zone] === 'done' || game.reefs[zone] === 'resting') return null
-    return <group key={i} position={[x,0,z]} rotation-y={.52+i*1.22} scale={scale}>
-      <Drift reduced={reduced} phase={i * 3.73}>
-        <Scenery draw={draw} />
-      </Drift>
-      <mesh rotation-x={-Math.PI/2} position-y={.012} scale={[1,.68,1]}>
-        <ringGeometry args={[.47,.5,20,1,-1.8,3.7]}/>
-        <meshBasicMaterial transparent opacity={.5} color="#ddffff" depthWrite={false}/>
-      </mesh>
-    </group>
-  })}</>
+const flotsamShapes = [barrel,scrap,bottles,crate,cache,bottles,cache,crate,bottles,scrap]
+
+// A single translucent patch handles the grounding shadow, glints and ripple.
+const salvageVertex = `
+  varying vec2 coord;
+  void main() {
+    coord = position.xy;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+  }
+`
+
+const salvageFragment = `
+  uniform float t;
+  uniform float intensity;
+  uniform float reward;
+  varying vec2 coord;
+
+  float diamond(vec2 p, float r) {
+    vec2 v = abs(p) * vec2(1.,.51);
+    float d = pow(sqrt(v.x)+sqrt(v.y),2.);
+    return 1.-smoothstep(r-.028,r+.026,d);
+  }
+
+  void main() {
+    float pulse = .5+.5*sin(t*2.6);
+    float d = length(coord);
+    float highlight = .7 + pulse*.067;
+    float band = abs(d - highlight);
+    float ring = 1.-smoothstep(.013,.05,band);
+    float glow = 1.-smoothstep(0.,.177,band);
+    float body = 1.-smoothstep(.18,.625,d);
+    float sheen = max(0.,sin(3.2*t));
+    float spark = diamond(coord-vec2(.59,-.39),.087+.152*sheen);
+    if(reward>2.) spark += diamond(coord-vec2(-.625,.3), .13-.05*sheen);
+    vec3 rgb = mix(vec3(.012,.107,.194),vec3(.123,.985,.964),smoothstep(.32,.68,d));
+    rgb = mix(rgb, vec3(.91,1.,1.),max(spark,ring));
+    float alpha = max(.43*body, intensity*(.23*glow+.56*ring+spark));
+    gl_FragColor = vec4(rgb,min(1.,alpha));
+    #include <colorspace_fragment>
+  }
+`
+
+type FloatingProps = Pick<OceanProps, 'reduced'|'blocked'|'onGrab'|'dragging'|'game'>
+
+function Salvage({index, reduced, onGrab, disabled, subtle, scale}: {
+  index: number
+  reduced: boolean
+  disabled: boolean
+  subtle: boolean
+  scale: number
+  onGrab: OceanProps['onGrab']
+}) {
+  const [x,z] = flotsamLocations[index]
+  const hovered = useRef(false)
+  const hit = useRef<THREE.Mesh>(null)
+  const model = useRef<THREE.Group>(null)
+  const quantity = pickupAmount(index)
+  const uniforms = useMemo(() => ({
+    t: {value: index * 2.73},
+    intensity: {value: 1},
+    reward: {value: quantity},
+  }), [index, quantity])
+  useFrame(({camera, clock}, dt) => {
+    // Same 44 CSS-pixel minimum even when the orthographic zoom changes.
+    hit.current?.scale.setScalar(Math.max(.703,22/(camera.zoom*scale)))
+    const time = reduced ? index * 2.73 : clock.elapsedTime + index * 2.73
+    const lit = !disabled && hovered.current
+    uniforms.t.value = time
+    uniforms.intensity.value = disabled ? 0 : lit ? 1.65 : subtle ? .41 : 1.01
+    if (!model.current) return
+    const size = .926 + .067 * quantity + (lit ? .156 : 0)
+    const obj = model.current
+    obj.scale.setScalar(reduced ? size : THREE.MathUtils.damp(obj.scale.x,size,13,dt))
+    obj.position.y = (lit ? .105 : 0) + (reduced ? 0 : .055*Math.sin(time*1.95))
+    obj.rotation.y = (index%2 ? 1 : -1) * .44 + (reduced ? 0 : .136*Math.sin(time*.72))
+    obj.rotation.z = reduced ? 0 : .093 * Math.sin(time*1.74)
+    obj.rotation.x = reduced ? 0 : .091 * Math.cos(time*1.21)
+  })
+  const unhover = () => {
+    if (hovered.current && document.body.style.cursor === 'grab') document.body.style.cursor = ''
+    hovered.current = false
+  }
+  useEffect(() => unhover, [disabled])
+  return <group position={[x,0,z]}>
+    <group ref={model}><Scenery draw={flotsamShapes[index]}/></group>
+    <mesh rotation-x={-Math.PI/2} position-y={.033}>
+      <planeGeometry args={[2,2]}/>
+      <shaderMaterial vertexShader={salvageVertex} fragmentShader={salvageFragment}
+        uniforms={uniforms} transparent depthWrite={false} toneMapped={false}/>
+    </mesh>
+    <mesh ref={hit} position-y={.202}
+      onPointerOver={e => {
+        if (disabled) return
+        e.stopPropagation()
+        hovered.current = true
+        document.body.style.cursor = 'grab'
+      }}
+      onPointerOut={unhover}
+      onPointerDown={e => {
+        const {button, isPrimary, clientX, clientY, pointerId} = e.nativeEvent
+        if (disabled || button !== 0 || isPrimary === false) return
+        e.stopPropagation()
+        unhover()
+        onGrab(index,clientX,clientY,pointerId)
+      }}>
+      <sphereGeometry args={[1,14,10]}/>
+      <meshBasicMaterial visible={false}/>
+    </mesh>
+  </group>
+}
+
+function Flotsam({game,reduced,onGrab,dragging,blocked}: FloatingProps) {
+  const scale = seaScale(game.level)
+  return <>{flotsamLocations.map((_,index) =>
+    dragging !== index && game.readyAt[index] <= game.ms &&
+    <Salvage key={index} index={index} scale={scale} reduced={reduced}
+      disabled={blocked || dragging !== null}
+      subtle={game.machines.length>0} onGrab={onGrab}/>
+  )}</>
 }
 
 function fishSilhouettes() {
@@ -426,7 +588,7 @@ function Gull({phase, x, z, reduced}: {
   </group>
 }
 
-export function Ocean({game, reduced, low, onZone}: OceanProps) {
+export function Ocean({game, reduced, low, onZone, onGrab, dragging, blocked}: OceanProps) {
   return <>
     <Surface game={game} low={low} reduced={reduced}/>
     <group rotation-y={bearing}>
@@ -434,7 +596,7 @@ export function Ocean({game, reduced, low, onZone}: OceanProps) {
       <Beacon on={game.owned.F} reduced={reduced}/>
       <Buoy zone="A" game={game} onZone={onZone} reduced={reduced}/>
       <Buoy zone="B" game={game} onZone={onZone} reduced={reduced}/>
-      <Flotsam game={game} reduced={reduced}/>
+      <Flotsam game={game} reduced={reduced} onGrab={onGrab} dragging={dragging} blocked={blocked}/>
       {!low && <>
         <Shoal x={-2.67} z={7.74} phase={.2} scale={1.18} reduced={reduced}/>
         <Shoal x={-7.47} z={1.28} phase={3.1} reduced={reduced}/>

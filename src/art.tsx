@@ -1,6 +1,16 @@
 /* Ilustraciones vectoriales originales. Contornos comunes para que cada recurso
    sea reconocible en el mapa y en las tarjetas de construcción. */
 const illustrations = {
+  cash:<>
+    <path d="M5 22 42 8l16 9v25L21 57 5 48Z" fill="#08726d"/>
+    <path d="M5 22 42 8l16 9L21 33Z" fill="#8ae7a2"/>
+    <path d="m6 31 15 9 36-15M6 39l15 9 36-15" stroke="#90f7bb"/>
+    <path d="m18 18 15 9v25l11-5V23L28 14Z" fill="#fff3cd"/>
+    <circle cx="44" cy="40" r="16" fill="#dc7726"/>
+    <circle cx="44" cy="37" r="16" fill="#ffc638"/>
+    <path d="M34 33Q37 27 43 27" stroke="#fff3aa"/>
+    <path d="M48 32c-10-4-12 5-4 5s7 10-5 5M44 28v18" stroke="#ae531a"/>
+  </>,
   plates: <>{[19,8,-3].map((dy,index)=><g key={dy} transform={'translate(0 '+dy+')'}>
     <path d="M6 23 34 12l23 8v7L28 39 6 30Z" fill="#28567c"/>
     <path d="M6 23l22 8v8L6 30Z" fill="#669bad"/>
