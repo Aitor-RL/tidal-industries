@@ -14,6 +14,8 @@ Corte inicial del 31 de diciembre de 2026. **Encargo** identifica instrucciones 
 | D08 | Propuesta | Reglas de IA deterministas con motivos visibles. La escala actual permite explicar cada decisión sin modelos externos | Aparezcan varias rutas que compitan por barcos y capacidad |
 | D09 | Aplazada | Demo web y posible edición ampliada de pago único. Aplazar cuotas, empaquetado y promoción de Steam | H5 y validación comercial aporten evidencia suficiente |
 | D10 | Propuesta | Raíz local tidal-industries dentro del espacio vacío Synthetica, repositorio Git propio en main. No hay publicación remota | El propietario indique otra ubicación o una cuenta de destino para GitHub |
+| D11 | Encargo, sustituye D01 en cuanto a ejecución | El propietario abre desarrollo en paralelo para entregar primero una versión local jugable. Se adelanta la implementación respecto a la validación en papel. QA y GitHub quedan aplazados | Tras la revisión directa del propietario |
+| D12 | Decisión de la vista previa local | Arranque directo con creación o carga automática. Velocidades 1×, 2× y 5× en primer plano para recorrer la bahía con rapidez. Ausencias a 1×. Modelos y efectos procedurales propios. Se prescinde del menú de inicio y de la comparación gráfica antes y después en esta entrega | Revisar presentación, ritmo e interacción con el propietario antes del balance |
 
 ## Cómo actualizar
 
