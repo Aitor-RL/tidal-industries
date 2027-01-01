@@ -4,7 +4,7 @@ Se aplican a todo este repositorio. Escribir la documentación y los informes en
 
 ## Estado y autoridad
 
-- Implementación abierta por el propietario para una vista previa local. Se permite trabajo paralelo por especialidades. Primero entregar la versión al propietario. Posponer pruebas, QA y publicación en GitHub hasta su revisión. La compilación necesaria para el despliegue local está dentro del alcance.
+- Implementación abierta por el propietario. La publicación inicial de Tidal Industries en GitHub público está autorizada. El propietario se encarga de Vercel. Las pruebas de jugabilidad quedan pendientes de revisión. La comprobación de tipos y la compilación están dentro del alcance.
 - El propietario dirige el producto con ChatGPT. Codex coordina los [perfiles](agents/README.md), ejecuta las tareas acordadas y explica los compromisos.
 - Leer [inicio](README.md), [decisiones](docs/DECISIONS.md), [roadmap](docs/ROADMAP.md) y [aceptación](docs/MVP.md) antes de intervenir. Consultar la especificación relacionada. Ante discrepancias, documentarlas y reconciliarlas con la instrucción vigente del propietario antes de cambiar alcance.
 - La economía define magnitudes y orden. El GDD define intención, reglas de interacción y contenido. Arquitectura define contratos. El MVP define qué se entrega. Registrar cambios transversales en todos los documentos afectados en la misma revisión.

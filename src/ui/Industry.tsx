@@ -1,9 +1,9 @@
 import { useState, useRef, useMemo } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { ArrowRight, ArrowUpRight, Boxes, ChevronRight, Container, Factory, Gauge, LayoutGrid, Move, Package, Plus, Store, Trash2, TrendingUp } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Boxes, ChevronRight, Container, Factory, Gauge, LayoutGrid, Move, Package, Plus, Store, Trash2, TrendingUp, Trees } from 'lucide-react'
 import type { Group } from 'three'
 import { useGame } from '../store'
-import { grid,price,stockLimit,cycleTime,output,expansionCost,refund,upgradeCost,manualLimit,unitValue,maxLevel,maxUpgrade,type Machine,type Game,type Kind } from '../domain/game'
+import { grid,price,stockLimit,cycleTime,output,expansionCost,refund,upgradeCost,manualLimit,unitValue,maxLevel,maxUpgrade,padSlot,coastCost,woodIndex,pickupAmount,woodCooldown,type Machine,type Game,type Kind,type CoastProject } from '../domain/game'
 import { MachineModel } from '../scene/Platform'
 import { Dialog } from './Panels'
 import { Art } from '../art'
@@ -20,6 +20,7 @@ export type IndustryPage=
   | {tab:'shop';kind:Kind;slot?:number}
   | {tab:'raft'}
   | {tab:'machine';id:number}
+  | {tab:'coast';feature:CoastProject}
 export type Placement={kind:Kind;moveId?:number}
 interface Options {
   page:IndustryPage
@@ -27,12 +28,16 @@ interface Options {
   close:()=>void
   place:(p:Placement)=>void
   reduced:boolean
-  showResearch:()=>void
 }
-export function slotName(slot:number){return 'ABCDE'[Math.floor(slot/5)]+(slot%5+1)}
+export function slotName(slot:number){return slot===padSlot?'Base costera':'ABCDE'[Math.floor(slot/5)]+(slot%5+1)}
 export const slotsFor=(level:number)=>{
   const {cols,rows}=grid(level)
   return Array.from({length:cols*rows},(_,i)=>Math.floor(i/cols)*5+i%cols)
+}
+function availableSlots(g:Game,kind:Kind){
+  const slots=slotsFor(g.level)
+  if(g.cranePad&&kind==='crane')slots.push(padSlot)
+  return slots.filter(slot=>!g.machines.some(m=>m.slot===slot))
 }
 
 function Model({kind,reduced}:{kind:Kind;reduced:boolean}){
@@ -77,11 +82,11 @@ function Throughput({game:g}:{game:Game}){
   </section>
 }
 
-function Catalog({page,setPage,place,close,reduced,showResearch}:Options&{page:Extract<IndustryPage,{tab:'shop'}>}){
+function Catalog({page,setPage,place,close,reduced}:Options&{page:Extract<IndustryPage,{tab:'shop'}>}){
   const {game:g,dispatch}=useGame()
   const {kind,slot}=page
   const cost=price(g,kind),d=types[kind]
-  const available=slotsFor(g.level).length-g.machines.length
+  const available=availableSlots(g,kind).length
   const template:Machine={kind,speed:1,capacity:1,id:0,slot:0,started:0,due:0,invested:cost}
   const installed=g.machines.filter(m=>m.kind===kind).length
   function purchase(){
@@ -93,7 +98,7 @@ function Catalog({page,setPage,place,close,reduced,showResearch}:Options&{page:E
   return <>
     <div className="line"><strong>{slot!==undefined?'Casilla '+slotName(slot):available+' huecos libres'}</strong><Money/></div>
     <div className="tabs shopKinds">
-      {kinds.map(k=>{const Icon=types[k].icon
+      {kinds.filter(k=>slot!==padSlot||k==='crane').map(k=>{const Icon=types[k].icon
         return <button key={k} aria-pressed={kind===k} onClick={()=>setPage({...page,kind:k})}>
           <Icon size={23}/>{types[k].name}<small>{money(price(g,k))}</small>
         </button>
@@ -113,7 +118,7 @@ function Catalog({page,setPage,place,close,reduced,showResearch}:Options&{page:E
     </button>
     <div className="links">
       <button onClick={()=>setPage({tab:'raft'})}><LayoutGrid size={16}/>Mi balsa</button>
-      <button onClick={showResearch}><Art name="plates" size={22}/>Proyectos</button>
+      <button onClick={()=>setPage({tab:'coast',feature:'refinery'})}><Trees size={18}/>Costa</button>
     </div>
   </>
 }
@@ -142,7 +147,7 @@ function Raft({setPage}:Options){
           </button>
         })}
       </div>
-      <small>{g.machines.length} / {slots.length} ocupadas{cost>0?' · En amarillo, próxima ampliación':''}</small>
+      <small>{g.machines.filter(m=>m.slot!==padSlot).length} / {slots.length} ocupadas{cost>0?' · En amarillo, próxima ampliación':''}</small>
     </div>
     {cost>0?<><div className="stats">
       <span>Casillas<b>{slots.length} → {nextSlots.length}</b></span>
@@ -168,7 +173,7 @@ function Upgrades({page,setPage,place,close,reduced}:Options&{page:Extract<Indus
   const m=g.machines.find(m=>m.id===page.id)
   if(!m)return <button className="secondary" onClick={close}>Volver</button>
   const amount=refund(m)
-  const full=slotsFor(g.level).length===g.machines.length
+  const full=availableSlots(g,m.kind).length===0
   const depot=m.kind==='depot'
   const value=(machine:Machine,a:'capacity'|'speed')=>a==='speed'?cycleTime(machine)/1000+' s':output(machine)+' uds.'
   return <>
@@ -210,9 +215,49 @@ function Upgrades({page,setPage,place,close,reduced}:Options&{page:Extract<Indus
     </>}
   </>
 }
+const coastLabels={refinery:'Refinería',grove:'Césped y árboles',pad:'Base para grúa'}
+function CoastPanel({page,setPage}:Options&{page:Extract<IndustryPage,{tab:'coast'}>}){
+  const {game:g,dispatch}=useGame()
+  const {feature}=page
+  const cost=coastCost(g,feature)
+  const crane=g.machines.find(m=>m.slot===padSlot)
+  const ready=g.grove&&g.readyAt[woodIndex]<=g.ms
+  const seconds=Math.max(0,Math.ceil((g.readyAt[woodIndex]-g.ms)/1000))
+  const next={...g,refinery:g.refinery+1}
+  return <>
+    <div className="line"><strong>Bases de Bahía Aguja</strong><Money/></div>
+    <div className="tabs shopKinds">
+      {(['refinery','grove','pad'] as const).map(f=><button key={f} aria-pressed={feature===f}
+        onClick={()=>setPage({tab:'coast',feature:f})}>{coastLabels[f]}</button>)}
+    </div>
+    {feature==='refinery'?<div className="box">
+      <h3><Factory size={21}/> Refinería · nivel {g.refinery}</h3>
+      <p>Procesa residuos y madera con la palanca. Cada mejora aumenta el valor de venta de todo el material reciclado.</p>
+      <div className="stats">
+        <span>Valor por unidad<b>{money(unitValue(g))}{cost>0&&' → '+money(unitValue(next))}</b></span>
+        <span>Carga manual<b>{manualLimit(g)}{cost>0&&' → '+manualLimit(next)}</b></span>
+      </div>
+    </div>:feature==='grove'?<div className="box">
+      <h3><Trees size={21}/> Parcela de césped</h3>
+      <p>Planta árboles para recoger {pickupAmount(woodIndex)} unidades de madera de poda cada {woodCooldown/1000} s. Puedes llevarla a la refinería con los residuos.</p>
+      {g.grove&&<button className="secondary" disabled={!ready||g.stock>=stockLimit(g)}
+        onClick={()=>dispatch({type:'pickup',index:woodIndex})}>{ready?'Recoger la poda':'Próxima poda en '+seconds+' s'}</button>}
+    </div>:<div className="box">
+      <h3><Container size={21}/> Base costera</h3>
+      <p>Refuerza la parcela del muelle para instalar o mover una grúa en tierra sin ocupar espacio en la balsa. La grúa se compra aparte.</p>
+      {g.cranePad&&<button className="secondary" onClick={()=>setPage(crane?{tab:'machine',id:crane.id}:{tab:'shop',slot:padSlot,kind:'crane'})}>
+        {crane?'Ver grúa costera':'Elegir una grúa'}
+      </button>}
+    </div>}
+    {cost>0&&<button className="primary" disabled={g.cash<cost} onClick={()=>dispatch({type:'coast',project:feature})}>
+      {feature==='refinery'?'Mejorar refinería':feature==='grove'?'Plantar árboles':'Construir la base'} · {money(cost)}
+    </button>}
+  </>
+}
+
 export function Industry(props:Options){
   const p=props.page
-  return <Dialog title={p.tab==='shop'?'Tienda':p.tab==='raft'?'Mi balsa':'Mejoras'} close={props.close} side>
-    {p.tab==='shop'?<Catalog {...props} page={p}/>:p.tab==='raft'?<Raft {...props}/>:<Upgrades {...props} key={p.id} page={p}/>}
+  return <Dialog title={p.tab==='shop'?'Tienda':p.tab==='raft'?'Mi balsa':p.tab==='coast'?'Costa':'Mejoras'} close={props.close} side>
+    {p.tab==='shop'?<Catalog {...props} page={p}/>:p.tab==='raft'?<Raft {...props}/>:p.tab==='coast'?<CoastPanel {...props} page={p}/>:<Upgrades {...props} key={p.id} page={p}/>}
   </Dialog>
 }

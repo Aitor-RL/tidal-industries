@@ -20,6 +20,9 @@ Corte inicial del 31 de diciembre de 2026. **Encargo** identifica instrucciones 
 | D13 | Encargo, modifica D02–D08 | Expedición v0.2 introduce una explanada inicial sin grúa, arrastre y procesamiento manual, expansión con dinero, colocación en cuadrícula y mejoras por máquina. Se mantiene la cámara sin personaje y se añaden controles táctiles y estética futurista | Revisar el nuevo inicio y la densidad de casillas en móvil |
 | D14 | Propuesta aplicada en la vista previa | Dos partidas independientes. Conservar [Clásico](http://127.0.0.1:4173/clasico/) para no sustituir el progreso anterior por la nueva economía. Detalles en [Expedición](EXPEDITION.md) | Antes de decidir una migración o distribución |
 
+| D15 | Encargo | Lanzamiento como juego gratuito en navegador. Se aplaza la monetización. La costa incorpora césped, árboles, una refinería mejorable y una base costera para grúa. Se reduce el ritmo de escalado y se pausan nuevas compras de proyectos ambientales | Primera revisión de la costa |
+| D16 | Encargo | Publicación del código en GitHub público. El propietario elige cuándo desplegar en Vercel | Tras publicar la primera versión web |
+
 ## Cómo actualizar
 
 Añadir una entrada fechada por cambio, con identificador nuevo, estado, autor o responsable, problema, alternativas, decisión, razones, efectos, evidencia y condición de revisión. Si sustituye otra, enlazar ambas y marcar la anterior como sustituida sin borrar su historia. Actualizar los documentos afectados y el [registro de relevo](ROADMAP.md).

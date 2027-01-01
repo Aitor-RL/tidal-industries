@@ -1,9 +1,13 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Component, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Component, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import { view, intervalMs, grid, type Game, type Zone } from '../domain/game'
 import { Platform } from './Platform'
 import { Ocean, seaScale } from './Ocean'
+import { Coast, coastBearing, coastX, coastZ, coastTop, type CoastFeature } from './Coast'
+
+export type DropTarget = 'raft' | 'coast'
+export type FindDrop = (x:number,y:number)=>DropTarget|null
 
 type WorldProps = {
   game: Game
@@ -17,20 +21,43 @@ type WorldProps = {
   onSlot:(slot:number)=>void
   dragging:number|null
   onGrab:(index:number,x:number,y:number,pointerId:number)=>void
+  dropRef:MutableRefObject<FindDrop|null>
+  activeDrop:DropTarget|null
+  onCoast:(feature:CoastFeature)=>void
 }
 export function framing(width:number,height:number,level:number){
   return Math.min(width/(width<height?16:19.8),height/11.9)/seaScale(level)
 }
 
-// Proyección ortográfica inversa del puntero sobre la superficie de la balsa.
-export function onDeck(x:number,y:number,zoom:number,level:number){
-  const {cols,rows}=grid(level)
-  const scale=framing(innerWidth,innerHeight,level)*zoom
-  const dx=(x-innerWidth/2)/scale
-  const depth=((y-innerHeight/2)/scale-.17*Math.sqrt(208/272))/Math.sqrt(64/272)
-  const margin=.45+10/scale
-  return Math.abs((dx*12+depth*8)/Math.sqrt(208))<cols*1.125+margin&&
-    Math.abs((-dx*8+depth*12)/Math.sqrt(208))<rows*1.125+margin
+function DropRay({level,dropRef}: {level:number;dropRef:WorldProps['dropRef']}){
+  const {camera,gl}=useThree()
+  useLayoutEffect(()=>{
+    const raycaster=new THREE.Raycaster()
+    const cursor=new THREE.Vector2()
+    const point=new THREE.Vector3()
+    const plane=new THREE.Plane(new THREE.Vector3(0,1,0),-.65)
+    const scale=seaScale(level)
+    const {cols,rows}=grid(level)
+    const cos=Math.cos(coastBearing),sin=Math.sin(coastBearing)
+    dropRef.current=(x,y)=>{
+      const {left,top,width,height}=gl.domElement.getBoundingClientRect()
+      if(x<left||y<top||x>left+width||y>top+height||!width||!height)return null
+      camera.updateMatrixWorld()
+      cursor.set((x-left)/width*2-1,1-(y-top)/height*2)
+      raycaster.setFromCamera(cursor,camera)
+      const margin=.4+16/(camera as THREE.OrthographicCamera).zoom
+      plane.constant=-.65
+      if(raycaster.ray.intersectPlane(plane,point)&&Math.abs(point.x)<=cols*1.125+margin&&Math.abs(point.z)<=rows*1.125+margin)return 'raft'
+      plane.constant=-coastTop*scale
+      if(!raycaster.ray.intersectPlane(plane,point))return null
+      const localX=(cos*point.x-sin*point.z)/scale-coastX
+      const localZ=(sin*point.x+cos*point.z)/scale-coastZ
+      return Math.hypot(localX,localZ)<=2.62+margin/scale ||
+        (Math.abs(localX-.56)<1&&localZ>1.3&&localZ<4) ? 'coast' : null
+    }
+    return ()=>{dropRef.current=null}
+  },[level,dropRef,camera,gl])
+  return null
 }
 function Framing({zoom,reduced,level}:Pick<WorldProps,'zoom'|'reduced'>&{level:number}) {
   const size=useThree(s=>s.size)
@@ -126,11 +153,22 @@ export function World(props:WorldProps){
       shadow-camera-bottom={-10} shadow-camera-top={10} shadow-camera-near={.3}
       shadow-camera-far={32} shadow-normalBias={.018} shadow-bias={-.0002}/>
     <Framing zoom={props.zoom} reduced={reduced} level={game.level}/>
+    <DropRay level={game.level} dropRef={props.dropRef}/>
     <group scale={scale}>
       <Ocean game={game} reduced={reduced} low={low} onZone={onZone}
         dragging={props.dragging} onGrab={props.onGrab} blocked={props.building}/>
+      <group rotation-y={coastBearing}>
+        <Coast game={game} reduced={reduced} building={props.building} dragging={props.dragging} onFeature={props.onCoast} onSlot={props.onSlot} onGrab={props.onGrab}/>
+        {props.activeDrop==='coast'&&<mesh position={[coastX,.7,coastZ]} rotation-x={-Math.PI/2}>
+          <ringGeometry args={[2.41,2.52,10,1,.1]}/><meshBasicMaterial color="#c0ffbc" depthWrite={false}/>
+        </mesh>}
+      </group>
       {game.owned.D&&<Skimmer game={game} reduced={reduced} onSelect={()=>onZone(view(game).route)}/>}
     </group>
     <Platform game={game} reduced={reduced} onSelect={onSelect} onSlot={props.onSlot} building={props.building}/>
+    {props.activeDrop==='raft'&&<mesh position-y={.75} rotation-x={-Math.PI/2}>
+      <planeGeometry args={[grid(game.level).cols*2.25,grid(game.level).rows*2.25]}/>
+      <meshBasicMaterial color="#a6ffba" transparent opacity={.3} depthWrite={false}/>
+    </mesh>}
   </Canvas></SceneGuard>
 }

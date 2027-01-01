@@ -1,9 +1,10 @@
-import { advanceFactory, factoryCommand, newFactory, type Factory, type FactoryCommand } from './factory'
+import { advanceFactory, factoryCommand, newFactory, projectsPaused, type Factory, type FactoryCommand } from './factory'
 
 export {
   grid, validSlot, maxLevel, maxUpgrade, manualLimit, unitValue, stockLimit, output, processingTime,
   clusterCount, pickupCooldown, pickupAmount, cycleTime, expansionCost, price, upgradeCost, refund,
   type Kind, type Machine, type Attribute,
+  coastCost, padSlot, usableSlot, woodIndex, woodCooldown, maxRefinery, projectsPaused, type CoastProject,
 } from './factory'
 
 export type Zone = 'A' | 'B'
@@ -65,6 +66,7 @@ export function requirement(g: Game, id: Project): string | null {
     }
     return 'Proyecto completado'
   }
+  if (projectsPaused) return 'Proyectos de la bahía en pausa'
   switch (id) {
     case 'D':
       if (g.level < 2) return 'Amplía la balsa al nivel 2'

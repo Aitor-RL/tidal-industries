@@ -33,8 +33,8 @@ export function Process({game:g,onProcess,onShop}:{game:Game;onProcess:()=>void;
   </div>
   if(!g.stock&&shop)return <div className="action"><button className="lever shopReady" onClick={onShop}><Store/> Comprar grúa</button><div className="hint">Elige una casilla de la balsa</div></div>
   if(!g.stock)return <div className="action">
-    <div className="how"><Hand size={25}/><span>Arrastra los residuos<br/>hasta la balsa</span></div>
-    <div className="hint">{crane?'Tus grúas siguen trabajando':'Busca los objetos con un círculo'}</div>
+    <div className="how"><Hand size={25}/><span>Lleva residuos a la costa<br/>o a la balsa</span></div>
+    <div className="hint">{crane?'Tus grúas siguen trabajando':'Arrastra un objeto o tócalo para recogerlo'}</div>
   </div>
   return <div className="action">
     <button className="lever" aria-label="Desliza para procesar, o pulsa Intro"

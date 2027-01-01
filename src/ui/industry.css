@@ -31,6 +31,9 @@ nav{top:49%;gap:clamp(10px,1.9vh,23px)}
 .drop,.picked{position:absolute;display:flex;align-items:center;gap:6px;transform:translate(-50%,-50%);padding:9px 16px;background:#133e58f5;border:2px solid #fff9db;color:white;border-radius:18px;font-size:15px;box-shadow:0 4px 8px #073c54aa}
 .drop{top:50%;left:50%;white-space:nowrap;transition:background .1s}
 .drop.inside{background:#087567;border-color:#94ffe6}
+.selectedCargo{position:absolute;z-index:5;left:50%;top:65%;transform:translateX(-50%);display:flex;align-items:center;border-radius:20px;white-space:nowrap;overflow:hidden}
+.selectedCargo button{min-height:44px;padding:0 12px}
+.selectedCargo button+button{border-left:1px solid #c1d9d4}
 .picked{transform:translate(-50%,-122%);padding:2px 9px 2px 3px;color:var(--ink);background:var(--cream);border-color:var(--ink);font-size:18px}
 .toast{z-index:5}
 dialog .shopKinds button{flex-direction:column;padding:8px 0;gap:3px;font-size:14px}

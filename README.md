@@ -1,16 +1,20 @@
 # Tidal Industries
 
-**Expedición · vista previa local v0.2**
+**Expedición · actualización de la costa**
 
-Incremental isométrico para una persona con controles de ratón, teclado y gestos táctiles. El propietario revisó la primera versión y solicitó un inicio manual, una balsa ampliable y máquinas individuales de estilo futurista. Pruebas de juego y publicación pendientes.
+Incremental isométrico para una persona con controles de ratón, teclado y gestos táctiles. Recupera residuos, amplía la balsa y desarrolla la costa de Bahía Aguja.
 
 La referencia actual es [Expedición](docs/EXPEDITION.md). Los documentos de preproducción v0.1 describen el diseño original. Las diferencias de Expedición tienen prioridad para esta versión.
 
 ## Por dónde empezar
 
-1. Abrir [Expedición](http://127.0.0.1:4173/). Arrastrar residuos a la balsa y deslizar la palanca hacia la derecha. Dos cargas completas permiten comprar una grúa.
-2. Elegir una máquina en **Tienda** y tocar un hueco libre. En **Balsa** se puede ampliar la plataforma y consultar las casillas. Pulsar sobre una máquina abre sus mejoras individuales.
-3. La [versión clásica](http://127.0.0.1:4173/clasico/) está conservada en este equipo con su partida original y sus propios precios. Las dos partidas son independientes.
+1. Abrir [Expedición en local](http://127.0.0.1:4173/). Arrastrar residuos a la costa o a la balsa y deslizar la palanca para procesarlos. También se puede tocar un lote y pulsar **Guardar residuos**.
+2. Elegir una máquina en **Tienda** y tocar un hueco libre. En **Costa** se pueden plantar árboles para recoger madera, mejorar la refinería o construir una base exclusiva para grúas.
+3. En **Balsa** se puede ampliar la plataforma y consultar las casillas. Pulsar sobre una máquina abre sus mejoras individuales. Los proyectos de la bahía están en pausa.
+
+## Publicación en Vercel
+
+Importar el repositorio y elegir **Vite**. Usar `npm ci --legacy-peer-deps` como comando de instalación, `npm run build` para compilar y `dist` como directorio de salida. El juego usa almacenamiento local del navegador y funciona como sitio estático. El guardado del servidor local se puede trasladar mediante exportación e importación en Ajustes.
 
 ## Desarrollo local
 

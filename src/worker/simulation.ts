@@ -37,7 +37,7 @@ function publish() {
 
 function snapshot(): Save {
   return {
-    edition: 'expedition', schema: 2, balance: 2, id, revision: (saved?.revision ?? 0) + 1, at: anchor, game,
+    edition: 'expedition', schema: 3, balance: 3, id, revision: (saved?.revision ?? 0) + 1, at: anchor, game,
   }
 }
 

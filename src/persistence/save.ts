@@ -1,13 +1,13 @@
 import {
   costs, intervalMs, phaseLength, zones, clusterCount, maxLevel, maxUpgrade, manualLimit,
-  processingTime, pickupCooldown, cycleTime, validSlot, stockLimit, unitValue,
+  processingTime, woodCooldown, cycleTime, usableSlot, stockLimit, maxRefinery,
   type Game, type Project,
 } from '../domain/game'
 
 export interface Save {
   edition: 'expedition'
-  schema: 2
-  balance: 2
+  schema: 3
+  balance: 3
   id: string
   revision: number
   at: number
@@ -19,22 +19,23 @@ const isCount = (n: unknown, limit = 1e14) =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= limit
 
 function validFactory(g: Game) {
+  if (typeof g.cranePad !== 'boolean' || typeof g.grove !== 'boolean' || !isCount(g.refinery,maxRefinery) || !g.refinery) return false
   if (!isCount(g.level, maxLevel) || !g.level || !isCount(g.earned) ||
       !isCount(g.cash, g.earned) || !isCount(g.nextMachineId) || !g.nextMachineId) return false
   // El excedente de un depósito vendido puede superar temporalmente el límite de la balsa.
   if (!isCount(g.stock, 100 + 20 * 24 * maxUpgrade)) return false
   if (!Array.isArray(g.readyAt) || g.readyAt.length !== clusterCount ||
-      g.readyAt.some(at => !isCount(at, g.ms + pickupCooldown))) return false
+      g.readyAt.some(at => !isCount(at, g.ms + woodCooldown))) return false
   if (!isCount(g.processingQty, manualLimit(g)) || !isCount(g.processingUntil, g.ms + processingTime)) return false
   if (g.processingQty === 0 ? g.processingUntil !== 0 : g.processingUntil <= g.ms) return false
-  if (!Array.isArray(g.machines) || g.machines.length > 20) return false
+  if (!Array.isArray(g.machines) || g.machines.length > 21) return false
   const slots = new Set<number>()
   let spent = 0
   let lastId = 0
   for (const m of g.machines) {
     if (!m || !isCount(m.id) || m.id <= lastId || m.id >= g.nextMachineId) return false
     lastId = m.id
-    if (!validSlot(g.level, m.slot) || slots.has(m.slot)) return false
+    if (!usableSlot(g, m.slot, m.kind) || slots.has(m.slot)) return false
     slots.add(m.slot)
     if (!['crane', 'mill', 'depot'].includes(m.kind) || !isCount(m.invested, g.earned) ||
         !m.invested || !isCount(m.capacity, maxUpgrade) || !m.capacity ||
@@ -47,7 +48,7 @@ function validFactory(g: Game) {
           (m.kind === 'crane' && g.stock < stockLimit(g))) return false
     } else if (m.due <= g.ms || m.due - m.started !== cycleTime(m)) return false
   }
-  if (spent + g.cash > g.earned || g.earned > g.produced * unitValue(g)) return false
+  if (spent + g.cash > g.earned || g.earned > g.produced * 35) return false
   return g.earned >= Math.max(0, g.produced - g.trips * 3) * 5
 }
 
@@ -89,19 +90,31 @@ function validGame(g: Game): boolean {
 export class IncompatibleSave extends Error {}
 
 export function decode(input: unknown): Save {
-  const s = input as Save
+  let s = input as Omit<Save,'schema'|'balance'> & {schema:number;balance:number}
   if (s && Number(s.schema) === 1) {
     throw new IncompatibleSave('Abre esta partida en el modo clásico. Tu expedición continúa intacta.')
   }
-  if (s && (s.schema > 2 || s.balance > 2)) {
+  if (s && (s.schema > 3 || s.balance > 3)) {
     throw new IncompatibleSave('La partida pertenece a una versión más reciente.')
   }
-  if (!s || s.edition !== 'expedition' || s.schema !== 2 || s.balance !== 2 ||
+  if (s?.edition === 'expedition' && s.schema === 2 && s.balance === 2 &&
+      Array.isArray(s.game?.machines) && Array.isArray(s.game.readyAt)) {
+    const g = s.game
+    const machines = g.machines.map(m => {
+      if (!m?.due) return m
+      const progress = (g.ms - m.started) / (m.due - m.started)
+      const duration = cycleTime(m)
+      const started = Math.max(0, g.ms - Math.floor(duration * progress))
+      return {...m, started, due: started + duration}
+    })
+    s = {...s, schema:3, balance:3, game:{...g, machines, cranePad:false, grove:false, refinery:1, readyAt:[...g.readyAt,0]}}
+  }
+  if (!s || s.edition !== 'expedition' || s.schema !== 3 || s.balance !== 3 ||
       typeof s.id !== 'string' || s.id.length > 100 ||
       !isCount(s.at) || !isCount(s.revision) || !validGame(s.game)) {
     throw new Error('Partida dañada o incompatible.')
   }
-  return s
+  return {...s, schema:3, balance:3}
 }
 
 // La generación anterior se escribe en la misma transacción que la nueva.

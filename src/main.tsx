@@ -4,12 +4,13 @@ import { ChevronRight, FastForward, Focus, LayoutGrid, X, Store, MapPin, Minus, 
 import '@fontsource-variable/nunito'
 import './styles.css'
 import { Art, type ArtName } from './art'
-import { World, onDeck } from './scene/World'
+import { World, type FindDrop } from './scene/World'
+import type { CoastFeature } from './scene/Coast'
 import { startGame, useGame } from './store'
-import { area,choice,duration,fmt,goal,percent,type Page,type Prefs } from './ui/shared'
+import { area,duration,fmt,goal,percent,type Page,type Prefs } from './ui/shared'
 import { Dialog, Panel } from './ui/Panels'
 import { unlockAudio,useSound } from './sound'
-import { costs, forecast, stockLimit, intervalMs, view,pickupAmount,price,expansionCost,type Zone } from './domain/game'
+import { stockLimit, intervalMs, view,pickupAmount,price,expansionCost,padSlot,usableSlot,woodIndex,type Zone } from './domain/game'
 import { Industry, types, money, type Placement, type IndustryPage } from './ui/Industry'
 import { Process } from './ui/Process'
 import './ui/industry.css'
@@ -52,7 +53,6 @@ function Status(){
 }
 
 const menu=[
-  ['taller','hammer','Proyectos'],
   ['mapa','map','Mapa'],
   ['diario','book','Diario']
 ] as const
@@ -71,25 +71,27 @@ function App(){
   const [placing,setPlacing]=useState<Placement|null>(null)
   const [drag,setDrag]=useState<Drag|null>(null)
   const dragged=useRef<Drag|null>(null)
+  const [picked,setPicked]=useState<number|null>(null)
+  const dropRef=useRef<FindDrop|null>(null)
+  const lastDrop=useRef(-Infinity)
   const pinch=useRef<number|null>(null)
   const [tip,setTip]=useState('')
   const last=useRef(g)
   const modal=!!page||!!s.report||s.status!=='ready'||!!industry
   const openMap=(z:Zone)=>{if(!placing){select(z);go('mapa')}}
   const objective=goal(g)
-  const next=choice(g)
-  const canBuild=!!next&&g.plates>=costs[next]
   const canExpand=expansionCost(g)>0&&g.cash>=expansionCost(g)
   const amount=objective.shop?g.cash:g.plates
   const openShop=()=>{setPlacing(null);setIndustry({tab:'shop',kind:objective.shop==='mill'?'mill':'crane'})}
+  const openCoast=(feature:CoastFeature='refinery')=>{setPlacing(null);setIndustry({tab:'coast',feature})}
   const openRaft=()=>{setPlacing(null);setIndustry({tab:'raft'})}
-  const showGoal=()=>objective.shop==='raft'?openRaft():objective.shop?openShop():
-    objective.pending?openMap(objective.pending):go(g.victory?'victoria':'taller')
+  const showGoal=()=>objective.shop==='raft'?openRaft():objective.shop==='coast'?openCoast():openShop()
   const zoomBy=(step:number)=>setZoom(z=>limitZoom(z+step))
   const onSlot=(slot:number)=>{
-    if(modal||dragged.current||pinch.current!==null)return
+    if(modal||dragged.current||pinch.current!==null||performance.now()-lastDrop.current<350)return
     const machine=g.machines.find(m=>m.slot===slot)
     if(placing){
+      if(!usableSlot(g,slot,placing.kind)){setTip('La base costera admite grúas');return}
       if(machine){setTip('Elige una casilla libre con el signo +');return}
       if(placing.moveId!==undefined)s.dispatch({type:'move',id:placing.moveId,slot})
       else s.dispatch({type:'install',slot,kind:placing.kind})
@@ -98,11 +100,12 @@ function App(){
       setZoom(1)
       return
     }
-    setIndustry(machine?{tab:'machine',id:machine.id}:{tab:'shop',slot,kind:objective.shop==='mill'?'mill':'crane'})
+    setIndustry(machine?{tab:'machine',id:machine.id}:{tab:'shop',slot,kind:slot!==padSlot&&objective.shop==='mill'?'mill':'crane'})
   }
   const onGrab=(index:number,x:number,y:number,pointerId:number)=>{
     if(placing||modal||dragged.current||pinch.current!==null)return
     if(g.stock>=stockLimit(g)){setTip('Almacén lleno · Procesa una carga');return}
+    setPicked(null)
     dragged.current={index,x,y,pointerId}
     setDrag(dragged.current)
     setTip('')
@@ -111,14 +114,21 @@ function App(){
     const cancel=()=>{dragged.current=null;setDrag(null)}
     const move=(e:PointerEvent)=>{
       const d=dragged.current
-      if(d&&d.pointerId===e.pointerId)setDrag({...d,x:e.clientX,y:e.clientY})
+      if(d&&d.pointerId===e.pointerId){
+        if(e.pointerType==='mouse'&&e.buttons===0){cancel();return}
+        setDrag({...d,x:e.clientX,y:e.clientY})
+      }
     }
     const finish=(e:PointerEvent)=>{
       const d=dragged.current
       if(!d||d.pointerId!==e.pointerId)return
-      if(!modal&&Math.hypot(e.clientX-d.x,e.clientY-d.y)>5&&onDeck(e.clientX,e.clientY,zoom,g.level))
+      lastDrop.current=performance.now()
+      if(!modal&&dropRef.current?.(e.clientX,e.clientY)&&Math.hypot(e.clientX-d.x,e.clientY-d.y)>5){
         s.dispatch({type:'pickup',index:d.index})
-      else setTip('Arrastra el objeto hasta la cubierta y suéltalo')
+        setPicked(null)
+      }else if(!modal){
+        setPicked(d.index)
+      }
       cancel()
     }
     window.addEventListener('pointermove',move)
@@ -132,6 +142,13 @@ function App(){
       window.removeEventListener('blur',cancel)
     }
   },[modal,g.level,zoom,s.dispatch])
+  const storePicked=()=>{
+    if(picked===null)return
+    s.dispatch({type:'pickup',index:picked})
+    setPicked(null)
+    lastDrop.current=performance.now()
+  }
+  const activeDrop=drag?dropRef.current?.(drag.x,drag.y)??null:null
   useEffect(()=>{
     if(!tip)return
     const timer=window.setTimeout(()=>setTip(''),2200)
@@ -160,10 +177,10 @@ function App(){
   useEffect(()=>{
     const keys=(event:KeyboardEvent)=>{
       if(modal||event.altKey||event.metaKey||event.ctrlKey)return
-      if(event.key==='Escape'){if(placing)setZoom(1);setPlacing(null);dragged.current=null;setDrag(null)}
+      if(event.key==='Escape'){if(placing)setZoom(1);setPlacing(null);dragged.current=null;setDrag(null);setPicked(null)}
       if(!placing&&!event.repeat&&event.key.toLowerCase()==='r'){
         const {game,dispatch}=useGame.getState()
-        const index=game.readyAt.findIndex(t=>t<=game.ms)
+        const index=game.readyAt.findIndex((t,i)=>t<=game.ms&&(i!==woodIndex||game.grove))
         if(index!==-1)dispatch({type:'pickup',index})
       }
       if(!placing&&event.code==='Space'&&!(event.target instanceof HTMLButtonElement)){
@@ -187,13 +204,20 @@ function App(){
     }
   },[])
   return <main className={prefs.reduced?'reduced':''}>
-    <div className="sea" onWheel={e=>{if(!modal&&!drag&&!e.ctrlKey)zoomBy(-Math.sign(e.deltaY)*.08)}}
+    <div className="sea" onClickCapture={e=>{
+        if(performance.now()-lastDrop.current<350){e.stopPropagation();return}
+        if(picked!==null&&dropRef.current?.(e.clientX,e.clientY)){
+          e.stopPropagation()
+          storePicked()
+        }
+      }} onWheel={e=>{if(!modal&&!drag&&!e.ctrlKey)zoomBy(-Math.sign(e.deltaY)*.08)}}
       onTouchStart={e=>{
         if(e.touches.length!==2)return
         const [a,b]=[e.touches[0],e.touches[1]]
         pinch.current=Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))/zoom
         dragged.current=null
         setDrag(null)
+        setPicked(null)
       }}
       onTouchMove={e=>{
         if(!pinch.current||e.touches.length!==2)return
@@ -204,6 +228,7 @@ function App(){
       onTouchCancel={()=>{pinch.current=null}}>
       {failed?<button className="no-gl" onClick={()=>setFailure(false)}>Recuperar la vista 3D · Se necesita WebGL 2</button>:
         <World key={String(prefs.low)} game={g} low={prefs.low} reduced={prefs.reduced} zoom={zoom} building={!!placing} onSlot={onSlot} onGrab={onGrab} dragging={drag?.index??null}
+          dropRef={dropRef} activeDrop={activeDrop} onCoast={openCoast}
           onSelect={()=>{if(!placing&&!dragged.current)openRaft()}} onZone={openMap} onFailure={fail}/>}
     </div>
     <div className="brand">
@@ -213,20 +238,19 @@ function App(){
     <section className="resources" aria-label="Recursos">
       <Meter name="cash" label="Dinero" amount={g.cash} open={openShop}/>
       <Meter name="raw" label="Residuos" amount={g.stock} max={stockLimit(g)} open={openRaft}/>
-      <Meter name="plates" label="Placas" amount={g.plates} open={()=>go('taller')}/>
+      <Meter name="plates" label="Placas" amount={g.plates} open={()=>go('diario')}/>
     </section>
     <div className="tools">
       <button className="tile speed" title="Cambiar velocidad" aria-label={'Velocidad '+s.speed+' por uno. Cambiar velocidad'} onClick={()=>s.setSpeed(s.speed===1?2:s.speed===2?5:1)}><FastForward size={18} fill="currentColor"/>{s.speed}×</button>
       <button className="tile circle" title={prefs.muted?'Activar sonido':'Silenciar'} aria-label={prefs.muted?'Activar sonido':'Silenciar'} onClick={()=>setPrefs({...prefs,muted:!prefs.muted})}>{prefs.muted?<VolumeX/>:<Volume2/>}</button>
       <button className="tile circle" title="Ajustes" aria-label="Ajustes" onClick={()=>go('ajustes')}><Settings/></button>
     </div>
-    {g.owned.E&&<button className="current glass" onClick={()=>openMap(g.strong)}><Waves size={19}/>{area[g.strong]} · {duration(v.phaseMs)}</button>}
     {!placing&&<><nav aria-label="Estación">
-      <button className="tile shortcut shopIcon" onClick={openShop}><Store size={33}/><span>Tienda</span>{objective.shop&&objective.shop!=='raft'&&amount>=objective.target&&<i className="dot">!</i>}</button>
+      <button className="tile shortcut shopIcon" onClick={openShop}><Store size={33}/><span>Tienda</span>{(objective.shop==='crane'||objective.shop==='mill')&&amount>=objective.target&&<i className="dot">!</i>}</button>
       <button className="tile shortcut" onClick={openRaft}><LayoutGrid size={31}/><span>Balsa <b>{g.level}</b></span>{canExpand&&<i className="dot">!</i>}</button>
+      <button className="tile shortcut" onClick={()=>openCoast()}><Waves size={31}/><span>Costa</span></button>
       {menu.map(([key,art,title])=><button key={key} className="tile shortcut" onClick={()=>key==='mapa'?openMap(v.route):go(key)}>
         <Art name={art} size={47}/><span>{title}</span>
-        {key==='taller'&&canBuild&&<i className="dot">!</i>}
       </button>)}
     </nav>
     <button className="goal tile" onClick={showGoal}>
@@ -235,7 +259,7 @@ function App(){
       {objective.target>0?<span className="row">
         <Art name={objective.shop?'cash':'plates'} size={28}/><span className="bar"><i style={{width:percent(amount,objective.target)}}/></span>
         <span>{fmt(Math.min(amount,objective.target))} <em>/ {fmt(objective.target)}</em></span>
-      </span>:<span className="row"><CircleCheck size={19}/>{objective.pending?(g.reefs[objective.pending]==='resting'?'Reposo · '+duration(v.phaseMs):'Comienza en '+duration(forecast(g,objective.pending).waitMs)):'Ver resultados'}</span>}
+      </span>:<span className="row"><CircleCheck size={19}/>Ver refinería</span>}
     </button>
     <Process game={g} onProcess={()=>s.dispatch({type:'process'})} onShop={showGoal}/>
     </>}
@@ -245,8 +269,12 @@ function App(){
       <button className="circle" aria-label="Cancelar" onClick={()=>{setPlacing(null);setZoom(1)}}><X/></button>
     </div>}
     {drag&&<div className="dragging">
-      <div className={'drop '+(onDeck(drag.x,drag.y,zoom,g.level)?'inside':'')}>Suelta en la balsa</div>
-      <div className="picked" style={{left:drag.x,top:drag.y}}><Art name="raw" size={47}/>+{Math.min(stockLimit(g)-g.stock,pickupAmount(drag.index))}</div>
+      <div className={'drop '+(activeDrop?'inside':'')}>{activeDrop==='raft'?'Suelta en la balsa':activeDrop==='coast'?'Suelta en la costa':'Lleva la carga a tierra o a la balsa'}</div>
+      <div className="picked" style={{left:drag.x,top:drag.y}}><Art name="raw" size={47}/>+{Math.max(0,Math.min(stockLimit(g)-g.stock,pickupAmount(drag.index)))}</div>
+    </div>}
+    {picked!==null&&!modal&&!placing&&<div className="selectedCargo tile">
+      <button onClick={storePicked}>Guardar {picked===woodIndex?'madera':'residuos'}</button>
+      <button aria-label="Cancelar recogida" onClick={()=>setPicked(null)}><X size={18}/></button>
     </div>}
     {gain&&<div className="gain" key={gain.id}>+{fmt(gain.amount)} <Art name={gain.type} size={38}/></div>}
     <div className="zoom">
@@ -258,7 +286,7 @@ function App(){
       </div>
     </div>
     {s.status==='ready'&&(s.warning||s.notice||tip)&&<button role="status" className="toast" onClick={()=>{if(s.warning)s.retry();else {s.dismissNotice();setTip('')}}}>{s.warning??s.notice??tip}</button>}
-    {s.status!=='ready'?<Status/>:s.report?<ReturnReport/>:industry?<Industry key={industry.tab} page={industry} setPage={setIndustry} close={()=>setIndustry(null)} reduced={prefs.reduced} place={p=>{setIndustry(null);setPlacing(p);setZoom(1.13)}} showResearch={()=>{setIndustry(null);go('taller')}}/>:page&&<Panel key={page} page={page} zone={selected} go={go} prefs={prefs} setPrefs={setPrefs} close={()=>go(null)}/>}
+    {s.status!=='ready'?<Status/>:s.report?<ReturnReport/>:industry?<Industry key={industry.tab} page={industry} setPage={setIndustry} close={()=>setIndustry(null)} reduced={prefs.reduced} place={p=>{setIndustry(null);setPlacing(p);setZoom(1)}}/>:page&&<Panel key={page} page={page} zone={selected} go={go} prefs={prefs} setPrefs={setPrefs} close={()=>go(null)}/>}
   </main>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

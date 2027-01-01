@@ -1,5 +1,25 @@
 # Producto, portfolio y monetización
 
+## Lanzamiento en navegador y apoyo voluntario
+
+El propietario quiere publicar Expedición como juego web gratuito, accesible desde el navegador del ordenador o el móvil. Para el lanzamiento se plantea un botón «Apoyar el desarrollo» junto a los créditos. La aportación sería puntual, voluntaria y sin recompensas, ventajas ni desbloqueos. El texto explica que el dinero apoya al creador de Tidal Industries. La campaña de pago y la edición descargable pasan a ser ideas para más adelante.
+
+La opción inicial es un enlace a Ko-fi con un PayPal del titular conectado. Ko-fi Free permite recibir propinas puntuales sin comisión de plataforma y el procesador aplica sus propias tarifas. El juego solo enlaza a la página de apoyo. No necesita servidor de pagos ni credenciales. [Comisiones de Ko-fi](https://help.ko-fi.com/hc/en-us/articles/360002506494-Does-Ko-fi-take-a-fee).
+
+Vercel Hobby está limitado al uso personal o no comercial. Confirmar con Vercel si admite el enlace de apoyo para este juego concreto antes de elegir ese plan. Si el titular tributa en España, consultar con su gestoría la calificación fiscal de las aportaciones y cómo registrarlas. El nombre del botón por sí solo no determina su tratamiento. Conservar los movimientos y comisiones de PayPal. [Condiciones de Vercel](https://vercel.com/legal/terms) y [Agencia Tributaria sobre donaciones](https://sede.agenciatributaria.gob.es/Sede/todas-gestiones/impuestos-tasas/impuesto-sobre-sucesiones-donaciones/modelo-651-impue_____aciones-autoliquidacion-adquisicion-intervivos_/cuadro-delimitacion-competencias.html).
+
+## Opciones de pago para una fase posterior
+
+Mantener la bahía actual como demo jugable en navegador, también desde el móvil. El primer producto de pago sería una campaña completa con nuevas regiones, maquinaria logística y contratos propios. Probar un precio de referencia de 9,99 EUR en cuanto pueda mostrarse el contenido real de una segunda región. El precio y la campaña son hipótesis pendientes de aprobación.
+
+Como primer canal comercial, evaluar una edición descargable en itch.io con **Collected by itch.io**. La plataforma figura como vendedor frente al jugador, gestiona el IVA de esa venta y permite solicitar la liquidación a PayPal en USD. Revisar la entrevista fiscal, posibles retenciones, comisiones y conversión de divisa al estimar el neto. La modalidad HTML5 incrustada admite aportaciones voluntarias. Para vender el juego en itch.io, su documentación remite a la modalidad descargable. [Cobros de itch.io](https://itch.io/docs/creators/payments) y [publicación HTML5](https://itch.io/docs/creators/html5).
+
+Si la edición de pago debe jugarse en navegador, incluso desde el móvil, comparar una plataforma que actúe como vendedor con PayPal Business directo. En el segundo caso, el cobro comercial entra en la cuenta del titular y el estudio asume la venta al consumidor. La entrega requiere verificar el pago capturado y asociar el acceso al comprador en servidor. IndexedDB sigue sirviendo para el progreso local. [PayPal Checkout](https://developer.paypal.com/studio/checkout/standard/integrate).
+
+Con residencia fiscal en España, confirmar antes de vender el alta o modificación censal con la administración competente y el alta en RETA si la actividad es habitual. Consultar con una gestoría cómo registrar las liquidaciones y el tratamiento del IVA en función del canal y los países de venta. Para la venta directa, preparar identidad y contacto del vendedor, precio total, compatibilidad, confirmación y condiciones de desistimiento. Si se entrega contenido digital inmediatamente y se aplica la excepción legal, registrar el consentimiento expreso, el reconocimiento de la pérdida de ese derecho y la confirmación correspondiente. [Agencia Tributaria](https://sede.agenciatributaria.gob.es/Sede/censos/plazo-presentacion-modelo-306-037.html), [Importass](https://portal.seg-social.gob.es/wps/portal/importass/importass/Categorias/Colectivos/Trabajo%2BAutonomo/Guia) y [BOE, arts. 97, 98 y 103](https://www.boe.es/buscar/act.php?id=BOE-A-2007-20555).
+
+Para una edición futura en Steam, prever que Valve liquide al desarrollador por transferencia bancaria. [Steamworks](https://partner.steamgames.com/doc/finance/payments_salesreporting/faq).
+
 ## Hipótesis comercial
 
 Usar la primera bahía como misión web gratuita y autocontenida. Si genera interés, evaluar una edición de escritorio de pago único con una campaña de rutas, barcos y regiones nuevas. La demo conserva su final y permite exportar la partida. La edición ampliada debería importar esa partida mediante un formato validado. No prometer compatibilidad hasta probarla.

@@ -1,5 +1,13 @@
 # Expedición · Especificación de la vista previa 0.2
 
+## Actualización de la costa
+
+La partida comienza con una parcela de tierra, una refinería básica y la balsa vacía. La refinería empieza instalada y dispone de dos mejoras de 240 y 750 dólares. Cada una añade dos unidades por carga manual y un dólar por unidad reciclada. Preparar una parcela de césped y plantar árboles cuesta 35 dólares. Una vez plantados se pueden recoger cuatro unidades de madera de poda cada 30 segundos. La base costera cuesta 90 dólares y admite una grúa comprada aparte o trasladada desde la balsa. La madera y los residuos se procesan juntos.
+
+El arrastre acepta la superficie de la costa y la cubierta de la balsa. El destino se resalta cuando la carga puede soltarse. También se puede seleccionar un lote y guardarlo con un segundo toque. La grúa inicial cuesta 60 dólares y recoge tres unidades cada 11 s. La recicladora básica cuesta 165 dólares y procesa hasta cuatro unidades cada 9 s. Las cinco ampliaciones cuestan 520, 2.300, 9.500, 42.000 y 180.000 dólares. Las ventas base suben un dólar por nivel de balsa a partir de cinco dólares por unidad. Los proyectos ambientales quedan en pausa para partidas nuevas. Los avances previos se conservan. Esquema de guardado 3 con conversión desde el esquema 2.
+
+Los valores de esta sección tienen prioridad sobre la tabla de balance 0.2 de abajo. La compilación queda lista para publicación. El ritmo y la interacción táctil quedan pendientes de revisión.
+
 Esta revisión reemplaza el inicio, el catálogo, los precios y las restricciones de plataforma fija del diseño 0.1. La documentación anterior sigue sirviendo de referencia para Clásico. La bahía, las mareas y la recuperación ambiental se conservan como una rama de proyectos.
 
 ## De la mano a la automatización
