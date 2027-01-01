@@ -29,6 +29,6 @@ export function baseStatus(g: Game) {
     id: 'shop' as const,
   }
   const cost = expansionCost(g)
-  return { label: cost ? 'Amplía tu base' : 'Gestiona tu base', hint: cost ? 'Nueva parcela · ' + fmt(cost) + ' export const percent=(n:number,d:number)=>Math.min(100,n/Math.max(1,d)*100)+'%' : 'Ver parcelas', id: 'raft' as const }
+  return { label: cost ? 'Amplía tu base' : 'Gestiona tu base', hint: cost ? 'Nueva parcela · ' + fmt(cost) + ' $' : 'Ver parcelas', id: 'raft' as const }
 }
 export const percent=(n:number,d:number)=>Math.min(100,n/Math.max(1,d)*100)+'%'
