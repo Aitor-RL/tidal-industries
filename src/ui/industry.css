@@ -31,6 +31,7 @@ nav{top:49%;gap:clamp(10px,1.9vh,23px)}
 .picked{position:absolute;display:flex;align-items:center;gap:6px;transform:translate(-50%,-50%);padding:9px 16px;background:#133e58f5;border:2px solid #fff9db;color:white;border-radius:18px;font-size:15px;box-shadow:0 4px 8px #073c54aa}
 .picked{transform:translate(-50%,-122%);padding:2px 9px 2px 3px;color:var(--ink);background:var(--cream);border-color:var(--ink);font-size:18px}
 .toast{z-index:5}
+dialog .shopKinds{display:grid;grid-template-columns:repeat(3,1fr)}
 dialog .shopKinds button{flex-direction:column;padding:8px 0;gap:3px;font-size:14px}
 .shopKinds button{min-width:0;overflow-wrap:anywhere}
 .shopKinds button svg{margin:0 auto}
@@ -58,6 +59,17 @@ dialog .shopKinds button{flex-direction:column;padding:8px 0;gap:3px;font-size:1
 .boost .grow{flex:1}
 .boost span{display:flex;align-items:center;gap:5px;font-size:13px;color:#546d7e;padding-top:4px}
 .boost button{display:flex;align-items:center;gap:5px;min-height:44px;font-size:14px;border:2px solid var(--ink);border-radius:13px;padding:7px 10px;background:#ffca44;font-weight:950}
+.network{margin-top:16px}
+.routeState{display:flex;align-items:center;gap:8px;padding:10px 12px;margin:10px 0;border-radius:14px;background:#e6f4eb;color:#0e6466;font-size:13px;font-weight:850}
+.routeState.offline{background:#fff0dc;color:#8f4d28}
+.routeExample{display:flex;gap:12px;align-items:center;padding:12px;margin:10px 0;border-radius:16px;background:#f4f8f4;border:1.5px dashed #b2d8d1}
+.routeExample p{margin:3px 0 0;font-size:13px}
+.routeMap{display:grid;grid-template-columns:repeat(2,44px);gap:4px;flex-shrink:0}
+.routeMap span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:40px;border-radius:10px;background:#e2f1e9;color:#123952;font-size:11px;font-weight:950}
+.routeMap span.routeStart{background:#133e58;color:#a6f5e4}
+.crew{display:flex;gap:5px;align-items:center}
+.crew svg{color:#9ab4bf}
+.crew svg.hired{color:var(--teal)}
 @media(min-width:781px) and (max-width:1000px){
   .levelButton{display:none}
   .shortcut{width:68px;height:64px}

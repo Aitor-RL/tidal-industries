@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { MathUtils, type BufferGeometry, type Group, type Mesh, type MeshBasicMaterial } from 'three'
-import { expansionCost, grid, maxLevel, slotsFor, type Game, type Machine, type Kind } from '../domain/game'
+import { expansionCost, grid, maxLevel, roadConnected, slotsFor, type Game, type Machine, type Kind } from '../domain/game'
 import { bearing, deckWorldX, deckWorldZ, seaScale } from './layout'
+import { Forest, House, Road, exits } from './Parcels'
 import {
   buildMark, cellPosition, crane, cylinderUpgrade, deckTile, depot, grapple, pitch,
   pontoon, pressHead, recyclingLine, salvage, terminal,
@@ -40,13 +41,14 @@ type ModelProps = {
   kind:Kind
   reduced?:boolean
   machine?:Machine
+  game?:Game
   angle?:number
   reach?:number
   ms?:number
 }
 
 // Shared by the build catalogue and live deck, with the pivot at deck height.
-export function MachineModel({kind,reduced=false,machine,angle=Math.PI,reach=2.41,ms=0}:ModelProps) {
+export function MachineModel({kind,reduced=false,machine,game,angle=Math.PI,reach=2.41,ms=0}:ModelProps) {
   const wire=useRef<Mesh>(null)
   const hook=useRef<Group>(null)
   const contents=useRef<Group>(null)
@@ -81,6 +83,9 @@ export function MachineModel({kind,reduced=false,machine,angle=Math.PI,reach=2.4
       bale.current.position.z=reduced ? .88 : .51+MathUtils.smoothstep(phase,.58,.96)*.67
     }
   })
+  if(kind==='forest') return <Forest machine={machine} ms={ms} reduced={reduced}/>
+  if(kind==='house') return <House workers={machine?.workers??0}/>
+  if(kind==='road') return <Road mask={game&&machine?exits(game,machine.slot):5} connected={game&&machine?roadConnected(game,machine.slot):true}/>
   if(kind==='depot') return <Assembly make={base}/>
   if(kind==='crane') return (
     <group rotation={[0,angle,0]}>
@@ -165,7 +170,7 @@ function Cell({slot,game,building,reduced,onSlot}:Omit<PlatformProps,'onSelect'>
       {machine ?
         <>
           <group position={[0,.043,0]}>
-            <MachineModel key={machine.id} kind={machine.kind} machine={machine}
+            <MachineModel key={machine.id} kind={machine.kind} machine={machine} game={game}
               ms={game.ms} angle={angle} reach={reach} reduced={reduced}/>
           </group>
           {highlight && <group position={[0,.068,0]}><Assembly make={buildMark} glow="#13d8cc"/></group>}

@@ -31,4 +31,5 @@ export function baseStatus(g: Game) {
   const cost = expansionCost(g)
   return { label: cost ? 'Amplía tu base' : 'Gestiona tu base', hint: cost ? 'Nueva parcela · ' + fmt(cost) + ' $' : 'Ver parcelas', id: 'raft' as const }
 }
+export function slotName(slot:number){return slot===padSlot?'Base costera':'ABCDE'[Math.floor(slot/5)]+(slot%5+1)}
 export const percent=(n:number,d:number)=>Math.min(100,n/Math.max(1,d)*100)+'%'

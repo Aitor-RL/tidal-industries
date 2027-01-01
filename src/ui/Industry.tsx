@@ -1,23 +1,29 @@
 import { useState, useRef, useMemo } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { ArrowRight, ArrowUpRight, Boxes, ChevronRight, Container, Factory, Gauge, LayoutGrid, Move, Package, Plus, Store, Trash2, TrendingUp, Trees } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Boxes, ChevronRight, Container, Factory, Gauge, House, LayoutGrid, Move, Package, Plus, Route, Store, Trash2, TrendingUp, Trees } from 'lucide-react'
 import type { Group } from 'three'
 import { useGame } from '../store'
-import { grid,landUnlocked,price,stockLimit,cycleTime,output,expansionCost,refund,upgradeCost,slotsFor,refineryBatch,refineryTime,unitValue,maxLevel,maxUpgrade,padSlot,coastCost,woodIndex,pickupAmount,woodCooldown,type Machine,type Game,type Kind,type CoastProject } from '../domain/game'
+import { grid,landUnlocked,price,stockLimit,cycleTime,output,expansionCost,refund,upgradeCost,slotsFor,refineryBatch,refineryTime,unitValue,maxLevel,maxUpgrade,maxWorkers,padSlot,coastCost,woodIndex,pickupAmount,woodCooldown,type Machine,type Game,type Kind,type CoastProject } from '../domain/game'
 import { MachineModel } from '../scene/Platform'
 import { Dialog } from './Panels'
+import { Forestry, Network } from './Forestry'
 import { Art } from '../art'
-import { fmt,percent } from './shared'
+import { fmt,percent,slotName } from './shared'
 
-export const types={
+export { slotName }
+
+export const types:Record<Kind,{name:string;icon:typeof Container;model:string;description:string}>={
   crane:{name:'Grúa',icon:Container,model:'Poseidón',description:'Recoge residuos del mar y los entrega en el depósito. Si está lleno, espera con la carga.'},
   mill:{name:'Refinadora',icon:Factory,model:'Neptuno',description:'Procesa material del depósito compartido en paralelo con la isla. Mejora su velocidad y capacidad por separado.'},
-  depot:{name:'Almacén',icon:Boxes,model:'Atlas',description:'Guarda más residuos entre entregas. Deja espacio libre para que tus grúas sigan trabajando.'}
+  depot:{name:'Almacén',icon:Boxes,model:'Atlas',description:'Guarda más residuos entre entregas. Deja espacio libre para que tus grúas sigan trabajando.'},
+  forest:{name:'Bosque',icon:Trees,model:'Arboleda',description:'Produce madera cada 30 s. Tala a mano o automatiza con un trabajador y un camino desde A1.'},
+  house:{name:'Casa',icon:House,model:'Cabaña',description:'Aloja hasta 3 trabajadores forestales. Conéctala por camino a A1 y a un bosque para talar en automático.'},
+  road:{name:'Camino',icon:Route,model:'Calzada',description:'Une casas y bosques al puente de A1 para enviar la madera a la refinadora sin tocar nada.'}
 }
-const kinds:Kind[]=['crane','mill','depot']
+const kinds:Kind[]=['crane','mill','depot','forest','house','road']
 export const money=(n:number)=>'$'+fmt(n)
 export type IndustryPage=
-  | {tab:'shop';kind:Kind;slot?:number}
+  | {tab:'shop';kind?:Kind;slot?:number}
   | {tab:'raft'}
   | {tab:'machine';id:number}
   | {tab:'coast';feature:CoastProject}
@@ -29,7 +35,6 @@ interface Options {
   place:(p:Placement)=>void
   reduced:boolean
 }
-export function slotName(slot:number){return slot===padSlot?'Base costera':'ABCDE'[Math.floor(slot/5)]+(slot%5+1)}
 function availableSlots(g:Game,kind:Kind){
   const slots=[...slotsFor(g.level)]
   if(g.cranePad&&kind==='crane')slots.push(padSlot)
@@ -79,11 +84,12 @@ function Throughput({game:g}:{game:Game}){
 
 function Catalog({page,setPage,place,close,reduced}:Options&{page:Extract<IndustryPage,{tab:'shop'}>}){
   const {game:g,dispatch}=useGame()
-  const {kind,slot}=page
+  const {slot}=page
+  const kind:Kind=page.kind??'crane'
   const cost=price(g,kind),d=types[kind]
   const free=availableSlots(g,kind)
   const available=free.length
-  const template:Machine={kind,speed:1,capacity:1,id:0,slot:0,started:0,due:0,cargo:0,invested:cost}
+  const template:Machine={kind,speed:1,capacity:1,workers:0,id:0,slot:0,started:0,due:0,cargo:0,invested:cost}
   const installed=g.machines.filter(m=>m.kind===kind).length
   function purchase(){
     if(!available)return setPage({tab:'raft'})
@@ -104,8 +110,10 @@ function Catalog({page,setPage,place,close,reduced}:Options&{page:Extract<Indust
     <div className="line"><h3>{d.name} {d.model}</h3><span className="tag">×{installed}</span></div>
     <p>{d.description}</p>
     <div className="stats">
-      <span>Capacidad<b>{output(template)} uds.</b></span>
-      {kind!=='depot'&&<span>Ciclo<b>{cycleTime(template)/1000} s</b></span>}
+      {kind==='house'?<span>Plazas<b>{maxWorkers}</b></span>:
+        kind==='road'?<span>Conexión<b>En red</b></span>:
+        <span>{kind==='forest'?'Madera':'Capacidad'}<b>{output(template)} uds.</b></span>}
+      {(kind==='crane'||kind==='mill'||kind==='forest')&&<span>{kind==='forest'?'Rebrote':'Ciclo'}<b>{cycleTime(template)/1000} s</b></span>}
       <span>Espacio<b>1 casilla</b></span>
     </div>
     <button className="primary" onClick={purchase} disabled={!!available&&g.cash<cost}>
@@ -150,6 +158,7 @@ function Raft({setPage,close}:Options){
     <button className="primary" disabled={g.cash<cost} onClick={()=>{dispatch({type:'expand'});close()}}><ArrowUpRight size={21}/>{g.level?'Ampliar':'Construir muelle'} · {money(cost)}</button>
     {g.cash<cost&&<p>Faltan {money(cost-g.cash)} para comprar esta casilla.</p>}</>:<div className="box">Tu plataforma tiene todas las ampliaciones.</div>}
     <Throughput game={g}/>
+    {(g.machines.some(m=>m.kind==='forest'||m.kind==='house'||m.kind==='road'))&&<Network game={g}/>}
     {!!g.machines.length&&<h3>Maquinaria</h3>}
     {g.machines.map(m=>{const Icon=types[m.kind].icon
       return <button className="project" key={m.id} onClick={()=>setPage({tab:'machine',id:m.id})}><Icon/>
@@ -166,6 +175,7 @@ function Upgrades({page,setPage,place,close,reduced}:Options&{page:Extract<Indus
   const amount=refund(m)
   const full=availableSlots(g,m.kind).length===0
   const depot=m.kind==='depot'
+  const parcel=m.kind==='forest'||m.kind==='house'||m.kind==='road'
   const value=(machine:Machine,a:'capacity'|'speed')=>a==='speed'?cycleTime(machine)/1000+' s':output(machine)+' uds.'
   return <>
     <div className="line"><b>{types[m.kind].name} #{m.id} · {slotName(m.slot)}</b><Money/></div>
@@ -176,28 +186,30 @@ function Upgrades({page,setPage,place,close,reduced}:Options&{page:Extract<Indus
       <button className="primary danger" onClick={()=>{dispatch({type:'sell',id:m.id});close()}}>Confirmar venta</button>
       <button className="secondary" onClick={()=>setSale(false)}>Conservar</button>
     </div>:<>
-      {depot?<div className="box">Depósito compartido · {g.stock} / {stockLimit(g)}</div>:
-        <div className="cycle">
-          <div className="line"><strong>{!m.due?(m.kind==='mill'?'Sin material':m.cargo?'Esperando · '+m.cargo+' uds.':'Depósito lleno'):
-            m.kind==='mill'?'Refinando':g.ms-m.started<(m.due-m.started)*.5?'Bajando gancho':'Subiendo carga'}</strong>
-            <b>{m.due?(Math.max(0,m.due-g.ms)/1000).toFixed(1)+' s':'En espera'}</b>
+      {parcel?<Forestry machine={m} close={close}/>:<>
+        {depot?<div className="box">Depósito compartido · {g.stock} / {stockLimit(g)}</div>:
+          <div className="cycle">
+            <div className="line"><strong>{!m.due?(m.kind==='mill'?'Sin material':m.cargo?'Esperando · '+m.cargo+' uds.':'Depósito lleno'):
+              m.kind==='mill'?'Refinando':g.ms-m.started<(m.due-m.started)*.5?'Bajando gancho':'Subiendo carga'}</strong>
+              <b>{m.due?(Math.max(0,m.due-g.ms)/1000).toFixed(1)+' s':'En espera'}</b>
+            </div>
+            <div className="bar"><i style={{width:m.due?percent(g.ms-m.started,m.due-m.started):'0%'}}/></div>
+          </div>}
+        {(['capacity','speed'] as const).map(attribute=>{
+          if(depot&&attribute==='speed')return null
+          const Icon=attribute==='speed'?Gauge:Package
+          const cost=upgradeCost(m,attribute)
+          const next={...m,[attribute]:m[attribute]+1}
+          return <div className="boost" key={attribute}>
+            <Icon size={22}/><div className="grow"><b>{attribute==='speed'?'Velocidad':'Capacidad'}</b> <small>Nv. {m[attribute]}/{maxUpgrade}</small>
+              <span>{value(m,attribute)} {!!cost&&<><ArrowRight size={14}/>{value(next,attribute)}</>}</span>
+            </div>
+            <button disabled={!cost||g.cash<cost} onClick={()=>dispatch({type:'upgrade',id:m.id,attribute})}>
+              {cost?<><TrendingUp size={17}/>{money(cost)}</>:'Máx.'}
+            </button>
           </div>
-          <div className="bar"><i style={{width:m.due?percent(g.ms-m.started,m.due-m.started):'0%'}}/></div>
-        </div>}
-      {(['capacity','speed'] as const).map(attribute=>{
-        if(depot&&attribute==='speed')return null
-        const Icon=attribute==='speed'?Gauge:Package
-        const cost=upgradeCost(m,attribute)
-        const next={...m,[attribute]:m[attribute]+1}
-        return <div className="boost" key={attribute}>
-          <Icon size={22}/><div className="grow"><b>{attribute==='speed'?'Velocidad':'Capacidad'}</b> <small>Nv. {m[attribute]}/{maxUpgrade}</small>
-            <span>{value(m,attribute)} {!!cost&&<><ArrowRight size={14}/>{value(next,attribute)}</>}</span>
-          </div>
-          <button disabled={!cost||g.cash<cost} onClick={()=>dispatch({type:'upgrade',id:m.id,attribute})}>
-            {cost?<><TrendingUp size={17}/>{money(cost)}</>:'Máx.'}
-          </button>
-        </div>
-      })}
+        })}
+      </>}
       <div className="tabs">
         <button onClick={()=>full?setPage({tab:'raft'}):place({kind:m.kind,moveId:m.id})}><Move size={17}/>{full?'Ver muelle':'Mover'}</button>
         <button onClick={()=>setSale(true)}><Trash2 size={16}/>Vender</button>

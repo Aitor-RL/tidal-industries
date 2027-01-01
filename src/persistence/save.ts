@@ -1,6 +1,6 @@
 import {
-  costs, intervalMs, phaseLength, zones, clusterCount, maxLevel, maxUpgrade, output, pickupAmount, woodIndex,
-  processingTime, woodCooldown, cycleTime, usableSlot, stockLimit, maxRefinery,
+  costs, intervalMs, phaseLength, zones, clusterCount, maxLevel, maxUpgrade, maxWorkers, output, pickupAmount, woodIndex,
+  processingTime, woodCooldown, cycleTime, usableSlot, stockLimit, maxRefinery, startingCash, growthTime,
   type Game, type Project,
 } from '../domain/game'
 import { schedule } from '../domain/factory'
@@ -22,7 +22,7 @@ const isCount = (n: unknown, limit = 1e14) =>
 function validFactory(g: Game) {
   if (typeof g.cranePad !== 'boolean' || typeof g.grove !== 'boolean' || !isCount(g.refinery,maxRefinery) || !g.refinery) return false
   if (!isCount(g.level, maxLevel) || (!g.level && g.cranePad) || !isCount(g.earned) ||
-      !isCount(g.cash, g.earned) || !isCount(g.nextMachineId) || !g.nextMachineId) return false
+      !isCount(g.cash, g.earned + startingCash) || !isCount(g.nextMachineId) || !g.nextMachineId) return false
   // El excedente de una venta conserva también las cargas que ya estaban en proceso.
   if (!isCount(g.stock, 100 + 20 * 24 * maxUpgrade + 21 * (maxUpgrade + 1))) return false
   if (!Array.isArray(g.unloading) || g.unloading.length > 22 ||
@@ -45,24 +45,27 @@ function validFactory(g: Game) {
     lastId = m.id
     if (!usableSlot(g, m.slot, m.kind) || slots.has(m.slot)) return false
     slots.add(m.slot)
-    if (!['crane', 'mill', 'depot'].includes(m.kind) || !isCount(m.invested, g.earned) ||
+    if (!['crane', 'mill', 'depot', 'forest', 'house', 'road'].includes(m.kind) || !isCount(m.invested, g.earned + startingCash) ||
         !m.invested || !isCount(m.capacity, maxUpgrade) || !m.capacity ||
-        !isCount(m.speed, maxUpgrade) || !m.speed) return false
+        !isCount(m.speed, maxUpgrade) || !m.speed || !isCount(m.workers, maxWorkers)) return false
+    if (m.kind !== 'house' && m.workers) return false
     spent += m.invested
     if (!isCount(m.started, g.ms) || !isCount(m.due, g.ms + cycleTime(m)) || !isCount(m.cargo, output(m))) return false
-    if (m.kind === 'depot' && (m.speed !== 1 || m.due !== 0 || m.cargo)) return false
+    if ((m.kind === 'depot' || m.kind === 'house' || m.kind === 'road') && (m.speed !== 1 || m.due !== 0 || m.cargo)) return false
+    if (m.kind === 'forest' && (m.speed !== 1 || m.capacity !== 1)) return false
     if (m.kind === 'mill' && Boolean(m.cargo) !== Boolean(m.due)) return false
-    if (m.kind === 'crane' && m.cargo) {
-      if (m.due) return false
+    if ((m.kind === 'crane' || m.kind === 'forest') && m.cargo) {
+      if (m.kind === 'crane' && m.due) return false
       pending.add(m.id)
     }
     if (m.due === 0) {
       if (m.started !== 0 || (m.kind === 'mill' && g.stock > 0)) return false
     } else if (m.due <= g.ms || m.due - m.started !== cycleTime(m)) return false
   }
+  if (!Array.isArray(g.regrowth) || g.regrowth.some(at => !isCount(at, g.ms + growthTime))) return false
   if (pending.size !== g.unloading.length || !g.unloading.every(id => pending.has(id))) return false
   if (g.stock < stockLimit(g) && (pending.size || g.machines.some(m => m.kind === 'crane' && !m.due))) return false
-  if (spent + g.cash > g.earned || g.earned > g.produced * 35) return false
+  if (spent + g.cash > g.earned + startingCash || g.earned > g.produced * 35) return false
   return g.earned >= Math.max(0, g.produced - g.trips * 3) * 5
 }
 
@@ -117,7 +120,7 @@ function migrateFactory(previous: Game, schema: 2 | 3): Game {
   }
   if (!isCount(g.refinery, maxRefinery) || !g.refinery) throw new Error('Refinadora desconocida.')
   g.machines = previous.machines.map(old => {
-    const m = { ...old, cargo: 0 }
+    const m = { ...old, workers: old.workers ?? 0, cargo: 0 }
     if (!m.due) return m
     if (!isCount(m.started, g.ms) || !isCount(m.due) || m.due <= g.ms || m.kind === 'depot') {
       throw new Error('Ciclo de máquina dañado.')
