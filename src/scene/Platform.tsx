@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { MathUtils, type BufferGeometry, type Group, type Mesh, type MeshBasicMaterial } from 'three'
-import { grid, type Game, type Machine, type Kind } from '../domain/game'
+import { expansionCost, grid, maxLevel, slotsFor, type Game, type Machine, type Kind } from '../domain/game'
+import { bearing, deckWorldX, deckWorldZ, seaScale } from './layout'
 import {
   buildMark, cellPosition, crane, cylinderUpgrade, deckTile, depot, grapple, pitch,
   pontoon, pressHead, recyclingLine, salvage, terminal,
@@ -31,7 +32,7 @@ function place(slot:number,cols:number,rows:number) {
   const x=cellPosition(col,cols), z=cellPosition(row,rows)
   const distances=[col,cols-1-col,row,rows-1-row]
   const gap=Math.min(...distances)
-  const angle=[Math.PI,0,Math.PI/2,-Math.PI/2][distances.indexOf(gap)]
+  const angle=cols===1 ? -Math.PI/2 : [Math.PI,0,Math.PI/2,-Math.PI/2][distances.indexOf(gap)]
   return {x,z,angle,reach:2.41+gap*pitch}
 }
 
@@ -71,7 +72,7 @@ export function MachineModel({kind,reduced=false,machine,angle=Math.PI,reach=2.4
       hook.current.rotation.y=reduced?0:dip*1.39
       wire.current.position.y=(2.169+y)/2
       wire.current.scale.y=2.169-y
-      contents.current.visible=active && phase>.453 && phase<.98
+      contents.current.visible=!!machine?.cargo || (active && phase>.453 && phase<.98)
     }
     if (head.current && bale.current) {
       const down = reduced ? 0 : Math.sin(phase*Math.PI)**6
@@ -153,9 +154,13 @@ function Cell({slot,game,building,reduced,onSlot}:Omit<PlatformProps,'onSelect'>
   const highlight=hover || (building && !machine)
   return (
     <group position={[x,.613,z]}
+      onPointerDown={e=>e.stopPropagation()}
       onClick={e=>{e.stopPropagation();onSlot(slot)}}
       onPointerOver={e=>{e.stopPropagation();setHover(true)}}
       onPointerOut={()=>setHover(false)}>
+      <mesh position-y={.037} rotation-x={-Math.PI/2}>
+        <planeGeometry args={[pitch,pitch]}/><meshBasicMaterial visible={false}/>
+      </mesh>
       <Assembly make={deckTile}/>
       {machine ?
         <>
@@ -169,12 +174,13 @@ function Cell({slot,game,building,reduced,onSlot}:Omit<PlatformProps,'onSelect'>
   )
 }
 
-export function Platform({ game, reduced, onSelect, building, onSlot }: PlatformProps) {
+function Deck({ game, reduced, onSelect, building, onSlot }: PlatformProps) {
   const root=useRef<Group>(null)
   const flag=useRef<Group>(null)
   const lamp=useRef<MeshBasicMaterial>(null)
   const {cols,rows}=grid(game.level)
-  const hull=useCallback(()=>pontoon(cols,rows),[cols,rows])
+  const slots=useMemo(()=>slotsFor(game.level),[game.level])
+  const hull=useCallback(()=>pontoon(cols,rows,slots),[cols,rows,slots])
   const processing=game.processingUntil>game.ms
   useFrame(({clock})=>{
     const time=clock.elapsedTime
@@ -196,17 +202,53 @@ export function Platform({ game, reduced, onSelect, building, onSlot }: Platform
           <boxGeometry args={[.076,.254,.034]}/><meshStandardMaterial color="#fff4d5"/>
         </mesh>
       </group>
-      <group position={[0,.599,rows*pitch/2+.24]}>
+      <group position={[cols*rows===slots.length ? 0 : cellPosition(0,cols),.599,rows*pitch/2+.24]}>
         <Assembly make={terminal}/>
         <mesh position={[0,.321,.299]}>
           <boxGeometry args={[.488,.053,.024]}/>
           <meshBasicMaterial ref={lamp} transparent color={processing?'#fff16d':game.stock?'#54ffdb':'#428ba9'}/>
         </mesh>
       </group>
-      {Array.from({length:cols*rows},(_,i)=>{
-        const slot=Math.floor(i/cols)*5+i%cols
-        return <Cell key={slot} slot={slot} game={game} reduced={reduced} building={building} onSlot={onSlot}/>
-      })}
+      {slots.map(slot=><Cell key={slot} slot={slot} game={game} reduced={reduced} building={building} onSlot={onSlot}/>)}
     </group>
   )
+}
+
+function Expansion({game,onExpand}:{game:Game;onExpand:()=>void}) {
+  const [hover,setHover]=useState(false)
+  const available=game.cash>=expansionCost(game)
+  const slot=slotsFor(game.level+1).at(-1)!
+  const {cols,rows}=grid(game.level)
+  const {x,z}=place(slot,cols,rows)
+  const edge=available?'#ffe55a':'#e3faff'
+  return <group position={game.level?[x,.38,z]:[3.24,.29,.55]}
+      onPointerDown={e=>e.stopPropagation()}
+      onClick={e=>{e.stopPropagation();onExpand()}}
+      onPointerOver={e=>{e.stopPropagation();setHover(true)}}
+      onPointerOut={()=>setHover(false)}>
+    <mesh rotation-x={-Math.PI/2}>
+      <planeGeometry args={[pitch,pitch]}/>
+      <meshBasicMaterial color={available?'#ff9b0e':'#066f88'} transparent opacity={hover ? .8 : .57} depthWrite={false}/>
+    </mesh>
+    <group position-y={.033}><Assembly make={buildMark} glow={edge}/></group>
+    <group position-y={.25} rotation-y={bearing} scale={hover?1.13:1}>
+      <mesh position-y={.18}>
+        <torusGeometry args={[.227,.061,6,12,Math.PI]}/><meshBasicMaterial color={edge}/>
+      </mesh>
+      <mesh><boxGeometry args={[.751,.422,.26]}/><meshBasicMaterial color={edge}/></mesh>
+      <mesh position-z={.14}><boxGeometry args={[.107,.197,.038]}/><meshBasicMaterial color="#164964"/></mesh>
+    </group>
+  </group>
+}
+
+export function Platform({onExpand,...props}:PlatformProps & {onExpand:()=>void}) {
+  const {game,building}=props
+  const scale=seaScale(game.level)
+  return <>
+    {game.level===0&&game.earned>0&&!building&&<Expansion game={game} onExpand={onExpand}/>}
+    {game.level>0&&<group position={[deckWorldX*scale,0,deckWorldZ*scale]}>
+      <Deck {...props}/>
+      {!building&&game.level<maxLevel&&<Expansion game={game} onExpand={onExpand}/>}
+    </group>}
+  </>
 }

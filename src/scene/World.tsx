@@ -1,12 +1,13 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Component, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type MutableRefObject } from 'react'
 import * as THREE from 'three'
-import { view, intervalMs, grid, type Game, type Zone } from '../domain/game'
+import { view, intervalMs, type Game, type Zone } from '../domain/game'
 import { Platform } from './Platform'
-import { Ocean, seaScale } from './Ocean'
-import { Coast, coastBearing, coastX, coastZ, coastTop, type CoastFeature } from './Coast'
+import { Ocean } from './Ocean'
+import { Coast, type CoastFeature } from './Coast'
+import { bearing, coastTop, island, landUnlocked, refineryPose, seaScale } from './layout'
 
-export type DropTarget = 'raft' | 'coast'
+export type DropTarget = 'coast'
 export type FindDrop = (x:number,y:number)=>DropTarget|null
 
 type WorldProps = {
@@ -18,6 +19,8 @@ type WorldProps = {
   onZone: (zone: Zone) => void
   onFailure: () => void
   building:boolean
+  targeting:boolean
+  onExpand:()=>void
   onSlot:(slot:number)=>void
   dragging:number|null
   onGrab:(index:number,x:number,y:number,pointerId:number)=>void
@@ -26,37 +29,32 @@ type WorldProps = {
   onCoast:(feature:CoastFeature)=>void
 }
 export function framing(width:number,height:number,level:number){
-  return Math.min(width/(width<height?16:19.8),height/11.9)/seaScale(level)
+  const portrait=width<height
+  const span=level ? (portrait?15.7:19.8) : (portrait?12.4:15.8)
+  return Math.min(width/span,height/(level?12.35:10.85))/seaScale(level)
 }
 
-function DropRay({level,dropRef}: {level:number;dropRef:WorldProps['dropRef']}){
+function DropTargetArea({level,unlocked,dropRef}: {level:number;unlocked:boolean;dropRef:WorldProps['dropRef']}){
   const {camera,gl}=useThree()
   useLayoutEffect(()=>{
-    const raycaster=new THREE.Raycaster()
-    const cursor=new THREE.Vector2()
-    const point=new THREE.Vector3()
-    const plane=new THREE.Plane(new THREE.Vector3(0,1,0),-.65)
+    const center=new THREE.Vector3()
     const scale=seaScale(level)
-    const {cols,rows}=grid(level)
-    const cos=Math.cos(coastBearing),sin=Math.sin(coastBearing)
+    const shore=island(level), machine=refineryPose(unlocked)
+    const position=new THREE.Vector3(shore.x+machine.x,coastTop+machine.size*.92,shore.z+machine.z)
+      .applyAxisAngle(new THREE.Vector3(0,1,0),bearing).multiplyScalar(scale)
     dropRef.current=(x,y)=>{
       const {left,top,width,height}=gl.domElement.getBoundingClientRect()
       if(x<left||y<top||x>left+width||y>top+height||!width||!height)return null
       camera.updateMatrixWorld()
-      cursor.set((x-left)/width*2-1,1-(y-top)/height*2)
-      raycaster.setFromCamera(cursor,camera)
-      const margin=.4+16/(camera as THREE.OrthographicCamera).zoom
-      plane.constant=-.65
-      if(raycaster.ray.intersectPlane(plane,point)&&Math.abs(point.x)<=cols*1.125+margin&&Math.abs(point.z)<=rows*1.125+margin)return 'raft'
-      plane.constant=-coastTop*scale
-      if(!raycaster.ray.intersectPlane(plane,point))return null
-      const localX=(cos*point.x-sin*point.z)/scale-coastX
-      const localZ=(sin*point.x+cos*point.z)/scale-coastZ
-      return Math.hypot(localX,localZ)<=2.62+margin/scale ||
-        (Math.abs(localX-.56)<1&&localZ>1.3&&localZ<4) ? 'coast' : null
+      center.copy(position).project(camera)
+      const dx=x-left-(1+center.x)*width/2
+      const dy=y-top-(1-center.y)*height/2
+      const size=scale*machine.size*camera.zoom
+      // La tolva y el cuerpo cuentan, más un margen táctil constante al hacer zoom.
+      return Math.hypot(dx/(size*1.18+15),dy/(size*1.44+15))<=1 ? 'coast' : null
     }
     return ()=>{dropRef.current=null}
-  },[level,dropRef,camera,gl])
+  },[level,unlocked,dropRef,camera,gl])
   return null
 }
 function Framing({zoom,reduced,level}:Pick<WorldProps,'zoom'|'reduced'>&{level:number}) {
@@ -153,22 +151,18 @@ export function World(props:WorldProps){
       shadow-camera-bottom={-10} shadow-camera-top={10} shadow-camera-near={.3}
       shadow-camera-far={32} shadow-normalBias={.018} shadow-bias={-.0002}/>
     <Framing zoom={props.zoom} reduced={reduced} level={game.level}/>
-    <DropRay level={game.level} dropRef={props.dropRef}/>
+    <DropTargetArea level={game.level} unlocked={landUnlocked(game)} dropRef={props.dropRef}/>
     <group scale={scale}>
       <Ocean game={game} reduced={reduced} low={low} onZone={onZone}
         dragging={props.dragging} onGrab={props.onGrab} blocked={props.building}/>
-      <group rotation-y={coastBearing}>
-        <Coast game={game} reduced={reduced} building={props.building} dragging={props.dragging} onFeature={props.onCoast} onSlot={props.onSlot} onGrab={props.onGrab}/>
-        {props.activeDrop==='coast'&&<mesh position={[coastX,.7,coastZ]} rotation-x={-Math.PI/2}>
-          <ringGeometry args={[2.41,2.52,10,1,.1]}/><meshBasicMaterial color="#c0ffbc" depthWrite={false}/>
-        </mesh>}
+      <group rotation-y={bearing}>
+        <Coast game={game} reduced={reduced} building={props.building} dragging={props.dragging}
+          targeting={props.targeting} inside={props.activeDrop==='coast'}
+          onFeature={props.onCoast} onSlot={props.onSlot} onGrab={props.onGrab}/>
       </group>
       {game.owned.D&&<Skimmer game={game} reduced={reduced} onSelect={()=>onZone(view(game).route)}/>}
     </group>
-    <Platform game={game} reduced={reduced} onSelect={onSelect} onSlot={props.onSlot} building={props.building}/>
-    {props.activeDrop==='raft'&&<mesh position-y={.75} rotation-x={-Math.PI/2}>
-      <planeGeometry args={[grid(game.level).cols*2.25,grid(game.level).rows*2.25]}/>
-      <meshBasicMaterial color="#a6ffba" transparent opacity={.3} depthWrite={false}/>
-    </mesh>}
+    <Platform game={game} reduced={reduced} onSelect={onSelect} onSlot={props.onSlot}
+      building={props.building} onExpand={props.onExpand}/>
   </Canvas></SceneGuard>
 }

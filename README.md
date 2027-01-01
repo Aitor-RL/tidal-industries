@@ -1,6 +1,6 @@
 # Tidal Industries
 
-**Expedición · actualización de la costa**
+**Expedición 0.3 · De la isla al muelle**
 
 Incremental isométrico para una persona con controles de ratón, teclado y gestos táctiles. Recupera residuos, amplía la balsa y desarrolla la costa de Bahía Aguja.
 
@@ -8,9 +8,9 @@ La referencia actual es [Expedición](docs/EXPEDITION.md). Los documentos de pre
 
 ## Por dónde empezar
 
-1. Abrir [Expedición en local](http://127.0.0.1:4173/). Arrastrar residuos a la costa o a la balsa y deslizar la palanca para procesarlos. También se puede tocar un lote y pulsar **Guardar residuos**.
-2. Elegir una máquina en **Tienda** y tocar un hueco libre. En **Costa** se pueden plantar árboles para recoger madera, mejorar la refinería o construir una base exclusiva para grúas.
-3. En **Balsa** se puede ampliar la plataforma y consultar las casillas. Pulsar sobre una máquina abre sus mejoras individuales. Los proyectos de la bahía están en pausa.
+1. Arrastra un residuo hacia la refinadora de la isla o toca el residuo y después la máquina. El imán sostiene la carga y la refinadora la vende automáticamente.
+2. Con 50 $ compra el muelle. Pulsa **+** en la casilla y compra la primera grúa por 150 $. Puedes seguir recogiendo a mano.
+3. Toca las máquinas para mejorarlas, las casillas libres para instalar equipos y el contorno exterior para ampliar el muelle. Las refinadoras flotantes trabajan en paralelo desde el depósito compartido. En **Isla** puedes mejorar la máquina terrestre y, con la primera grúa, plantar árboles o instalar una base costera.
 
 ## Publicación en Vercel
 
@@ -20,7 +20,7 @@ Importar el repositorio y elegir **Vite**. Usar `npm ci --legacy-peer-deps` como
 
 Se usaron Node 22.23.2 y npm 10.9.0. Desde esta carpeta, en una nueva instalación, ejecutar `npm ci --legacy-peer-deps`. Para desarrollo con recarga usar `npm run dev`. Para la vista previa usar `npm run build` y luego `npm run preview`. La vista previa se sirve solo en 127.0.0.1, puerto 4173. Para cerrarla desde una terminal interactiva, pulsar Ctrl+C.
 
-El guardado IndexedDB se asocia a la dirección exacta. La versión de desarrollo usa otro puerto. Exportar en Ajustes antes de cambiar de origen. Se necesita un navegador moderno con WebGL 2 y aceleración gráfica. El servidor de vista previa es privado a este PC. La interfaz táctil está pendiente de validación en dispositivos físicos. El comando de compilación de tipos es `npm run typecheck`. Las pruebas de Vitest aún no se han escrito ni ejecutado.
+El guardado IndexedDB se asocia a la dirección exacta. La versión de desarrollo usa otro puerto. Exportar en Ajustes antes de cambiar de origen. Se necesita un navegador moderno con WebGL 2 y aceleración gráfica. El servidor de vista previa es privado a este PC. La interfaz táctil está pendiente de validación en dispositivos físicos. El comando de compilación de tipos es `npm run typecheck`. Los casos de motor y migración están en [tests/factory.test.ts](tests/factory.test.ts) y se ejecutan con `npm test`. Para abrir una vista previa independiente usa `npm run preview -- --port 4184` tras compilar.
 
 | Pregunta | Documento |
 |---|---|

@@ -82,7 +82,7 @@ export function seaweed(m: Model, x: number, y: number, z: number, scale: number
   }
 }
 
-function palm(m: Model, x: number, y: number, z: number, scale: number, lean: number) {
+export function palm(m: Model, x: number, y: number, z: number, scale: number, lean: number) {
   // Folded, pointed fronds with a ridge, bending down from the crown.
   for (let i = 0; i < 7; i++) {
     const cx = x + lean * scale * i * (i + 1) / 42

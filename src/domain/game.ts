@@ -1,11 +1,13 @@
 import { advanceFactory, factoryCommand, newFactory, projectsPaused, type Factory, type FactoryCommand } from './factory'
 
 export {
-  grid, validSlot, maxLevel, maxUpgrade, manualLimit, unitValue, stockLimit, output, processingTime,
+  grid, validSlot, slotsFor, maxLevel, maxUpgrade, refineryTime, refineryBatch, unitValue, stockLimit, output, processingTime,
   clusterCount, pickupCooldown, pickupAmount, cycleTime, expansionCost, price, upgradeCost, refund,
   type Kind, type Machine, type Attribute,
-  coastCost, padSlot, usableSlot, woodIndex, woodCooldown, maxRefinery, projectsPaused, type CoastProject,
+  coastCost, landUnlocked, padSlot, usableSlot, woodIndex, woodCooldown, maxRefinery, projectsPaused, type CoastProject,
+  startingCash, initialSlots, hireCost, maxWorkers, growthTime, timberYield,
 } from './factory'
+export { workerAssignments, roadConnected, roadRequirement, type WorkerAssignment } from './forestry'
 
 export type Zone = 'A' | 'B'
 export type Project = Zone | 'C' | 'D' | 'E' | 'F' | 'S' | 'T'
@@ -69,7 +71,7 @@ export function requirement(g: Game, id: Project): string | null {
   if (projectsPaused) return 'Proyectos de la bahía en pausa'
   switch (id) {
     case 'D':
-      if (g.level < 2) return 'Amplía la balsa al nivel 2'
+      if (g.level < 6) return 'Construye seis casillas'
       return g.machines.some(m => m.kind === 'crane') ? null : 'Instala una grúa'
     case 'E': return o.D ? null : 'Necesitas el robot recolector'
     case 'S':
@@ -200,8 +202,9 @@ function advanceRoute(g: Game, durationMs: number): Game {
 export function advance(g: Game, durationMs: number): Game {
   if (durationMs <= 0) return g
   const next = advanceRoute(g, durationMs)
-  if (next.processingUntil || next.machines.length) {
+  if (next.processingUntil || next.machines.length || next.regrowth.length) {
     next.machines = g.machines.map(m => ({ ...m }))
+    next.unloading = [...g.unloading]
     advanceFactory(next, next.ms)
   }
   return next

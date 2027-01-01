@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { grid, pickupAmount, type Game, type Zone } from '../domain/game'
+import { pickupAmount, type Game, type Zone } from '../domain/game'
+import { bearing, deckWorldX, deckWorldZ, island, raftSize, seaScale } from './layout'
 import { headland, reefs, Scenery, seaweed, Model } from './nature'
 
 type OceanProps = {
@@ -14,18 +15,7 @@ type OceanProps = {
   blocked: boolean
 }
 
-function raftSize(level: number) {
-  const {cols, rows} = grid(level)
-  return {width: cols * 2.25 + .8, depth: rows * 2.25 + .8}
-}
-
-export function seaScale(level: number): number {
-  const {width, depth} = raftSize(level)
-  return Math.max(.86, (width * .83 + depth * .55) / 9.3)
-}
-
 // The island grouping is laid out in the horizontal plane of the camera.
-const bearing = Math.atan2(8, 12)
 const markers: Record<Zone, [number, number, number]> = {
   A: [-6.552,0,-3.12],
   B: [5.797,0,-2.926],
@@ -47,6 +37,8 @@ const surfaceFragment = `
   uniform vec2 a;
   uniform vec2 b;
   uniform vec2 halfRaft;
+  uniform vec2 deck;
+  uniform vec2 islandCenter;
   varying vec2 world;
 
   float hash(vec2 p) {
@@ -94,6 +86,7 @@ const surfaceFragment = `
     vec2 p = mat2(.83205,.5547,-.5547,.83205)*world;
     float t = seconds;
     float bankDist = bank(p,vec2(2.1,-6.18),vec2(1.46,1.04));
+    bankDist = min(bankDist,length(p-islandCenter)-2.76);
     bankDist = min(bankDist,bank(p,vec2(-8.37,6.96),vec2(1.44,.95)));
     bankDist = min(bankDist,bank(p,vec2(9.7,5.86),vec2(1.63,1.08)));
     bankDist = min(bankDist,bank(p,vec2(8.98,-6.17),vec2(1.37,.96)));
@@ -132,7 +125,7 @@ const surfaceFragment = `
       water += .38 * glints(p*vec2(1.54,2.6)+.38,t*.76);
     #endif
 
-    vec2 d = abs(world) - halfRaft + .16;
+    vec2 d = abs(world-deck) - halfRaft + .16;
     float hull = length(max(d,0.)) + min(max(d.x,d.y),0.) - .16;
     float buoy = min(inletA,inletB)-.29;
     water *= 1.-.39*(1.-smoothstep(-.06,.87,hull+.15*(swell-.5)));
@@ -159,16 +152,21 @@ function Surface({low, reduced, game}: Pick<OceanProps, 'low'|'reduced'|'game'>)
     seconds: {value: 0},
     seaSize: {value: 1},
     halfRaft: {value: new THREE.Vector2()},
+    deck: {value: new THREE.Vector2(deckWorldX,deckWorldZ)},
+    islandCenter: {value: new THREE.Vector2()},
     restored: {value: new THREE.Vector2()},
     strong: {value: new THREE.Vector2()},
     a: {value: new THREE.Vector2(markers.A[0],markers.A[2])},
     b: {value: new THREE.Vector2(markers.B[0],markers.B[2])},
   }), [])
   const {width, depth} = raftSize(game.level)
+  const shore = island(game.level)
   const scale = seaScale(game.level)
   useFrame((_, dt) => {
     uniforms.seaSize.value = scale
-    uniforms.halfRaft.value.set(.5 * width / scale, .5 * depth / scale)
+    uniforms.islandCenter.value.set(shore.x,shore.z)
+    if (game.level) uniforms.halfRaft.value.set(.5 * width / scale, .5 * depth / scale)
+    else uniforms.halfRaft.value.setScalar(-10)
     if (!reduced) uniforms.seconds.value += Math.min(dt, .05)
     uniforms.restored.value.set(Number(game.reefs.A === 'done'), Number(game.reefs.B === 'done'))
     const active = game.owned.E && game.reefs[game.strong] !== 'resting'
@@ -394,12 +392,16 @@ function scrap(m: Model) {
   m.box('#49dff1',[0,.388,0],[.262,.073,.179])
 }
 
-export const flotsamLocations: readonly [number,number][] = [
-  [-7.36,-3.04], [-1.32,-5.1], [-6.13,-.31], [-5.38,2.97], [-3.23,4.97],
-  [4.92,-5.69], [5.93,-.33], [5.76,2.76], [4.07,5.04], [1.76,5.64],
+const starterLocations: readonly [number,number][] = [
+  [-4.95,-2.91], [-4.34,-5.95], [-5.27,.41], [-3.81,3.54], [-1.33,4.84],
+  [2.74,-3.45], [4.65,-1.47], [5.18,1.34], [4.76,4.64], [.85,5.67],
+]
+const flotsamLocations: readonly [number,number][] = [
+  [-6.61,-1.1], [4.36,-5.39], [-5.95,1.55], [-5.25,4.32], [-3.04,6.99],
+  [6.68,-4.26], [6.87,-1.31], [6.96,2.38], [5.91,5.12], [-.65,7.36],
 ]
 
-const flotsamShapes = [barrel,scrap,bottles,crate,cache,bottles,cache,crate,bottles,scrap]
+export const flotsamShapes = [barrel,scrap,bottles,crate,cache,bottles,cache,crate,bottles,scrap]
 
 // A single translucent patch handles the grounding shadow, glints and ripple.
 const salvageVertex = `
@@ -443,7 +445,8 @@ const salvageFragment = `
 
 type FloatingProps = Pick<OceanProps, 'reduced'|'blocked'|'onGrab'|'dragging'|'game'>
 
-function Salvage({index, reduced, onGrab, disabled, subtle, scale}: {
+function Salvage({index, reduced, onGrab, disabled, subtle, scale, location}: {
+  location: [number,number]
   index: number
   reduced: boolean
   disabled: boolean
@@ -451,7 +454,7 @@ function Salvage({index, reduced, onGrab, disabled, subtle, scale}: {
   scale: number
   onGrab: OceanProps['onGrab']
 }) {
-  const [x,z] = flotsamLocations[index]
+  const [x,z] = location
   const hovered = useRef(false)
   const hit = useRef<THREE.Mesh>(null)
   const model = useRef<THREE.Group>(null)
@@ -512,9 +515,10 @@ function Salvage({index, reduced, onGrab, disabled, subtle, scale}: {
 
 function Flotsam({game,reduced,onGrab,dragging,blocked}: FloatingProps) {
   const scale = seaScale(game.level)
-  return <>{flotsamLocations.map((_,index) =>
-    dragging !== index && game.readyAt[index] <= game.ms &&
-    <Salvage key={index} index={index} scale={scale} reduced={reduced}
+  const locations = game.level ? flotsamLocations : starterLocations
+  return <>{locations.map((location,index) =>
+    dragging !== index && game.magnetIndex !== index && game.readyAt[index] <= game.ms &&
+    <Salvage key={index} index={index} scale={scale} reduced={reduced} location={location}
       disabled={blocked || dragging !== null}
       subtle={game.machines.length>0} onGrab={onGrab}/>
   )}</>
@@ -594,8 +598,10 @@ export function Ocean({game, reduced, low, onZone, onGrab, dragging, blocked}: O
     <group rotation-y={bearing}>
       <Scenery draw={reefs}/>
       <Beacon on={game.owned.F} reduced={reduced}/>
-      <Buoy zone="A" game={game} onZone={onZone} reduced={reduced}/>
-      <Buoy zone="B" game={game} onZone={onZone} reduced={reduced}/>
+      {game.owned.D&&<>
+        <Buoy zone="A" game={game} onZone={onZone} reduced={reduced}/>
+        <Buoy zone="B" game={game} onZone={onZone} reduced={reduced}/>
+      </>}
       <Flotsam game={game} reduced={reduced} onGrab={onGrab} dragging={dragging} blocked={blocked}/>
       {!low && <>
         <Shoal x={-2.67} z={7.74} phase={.2} scale={1.18} reduced={reduced}/>

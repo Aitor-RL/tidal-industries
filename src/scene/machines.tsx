@@ -230,9 +230,50 @@ function flank(k:Kit,count:number,front:boolean,right:boolean) {
   }
 }
 
-export function pontoon(cols:number, rows:number) {
+// En las ampliaciones incompletas solo hay casco bajo las casillas compradas.
+function partialHull(k:Kit, cols:number,rows:number,slots:number[]) {
+  for (const slot of slots) {
+    const col=slot%5, row=Math.floor(slot/5)
+    const x=cellPosition(col,cols), z=cellPosition(row,rows)
+    k.at([x,0,z],[0,0,0],()=>{
+      k.box([0,.239,0],[pitch,.664,pitch],iron,.11,.025)
+      k.box([0,.543,0],[pitch,.07,pitch],slate,.056)
+      const edges=[!slots.includes(slot+5), col===4||!slots.includes(slot+1), row===0, col===0]
+      for (let side=0;side<4;side++) {
+        if (!edges[side])continue
+        k.at([0,0,0],[0,side*quarter,0],()=>{
+          const d=pitch/2+.198
+          k.box([0,.235,d],[pitch,.647,.43],iron,.065,.037)
+          k.box([0,.288,d+.21],[pitch-.21,.296,.127],ceramic,.054,.03)
+          k.box([0,.31,d+.282],[pitch-.53,.143,.05],glass,.019)
+          k.box([0,.31,d+.314],[pitch-.597,.063,.024],light)
+          k.box([0,.589,d],[pitch-.12,.093,.37],steel,.058,.021)
+          k.at([0,0,d],[0,0,0],()=>rail(k,0,1.224,side===0&&col===0))
+          if(side===0||side===1)fender(k,[.67,.253,d+.302],0)
+          if(edges[(side+1)%4]){
+            k.box([d,.234,d],[.796,.65,.786],orange,.17,.056)
+            k.box([d,.24,d],[.813,.16,.795],rubber,.17)
+            k.box([d,.536,d],[.793,.142,.785],cream,.123,.02)
+            k.box([d,.64,d],[.58,.117,.584],gold,.131,.034)
+            k.rod([d,.694,d],[d,.873,d],.108,slate)
+            k.rod([d,.873,d],[d,.928,d],.116,light)
+          }
+        })
+      }
+    })
+  }
+}
+
+export function pontoon(cols:number, rows:number, slots:number[]) {
   const k=new Kit()
   const w=cols*pitch+.8,d=rows*pitch+.8
+  if (slots.length<cols*rows) partialHull(k,cols,rows,slots)
+  else fullHull(k,cols,rows,w,d)
+  mast(k,w,d)
+  return k.finish()
+}
+
+function fullHull(k:Kit,cols:number,rows:number,w:number,d:number) {
   k.box([0,.078,0],[w-.06,.511,d-.06],rubber,.358,.047)
   k.box([0,.059,0],[w,.111,d],teal,.354)
   k.box([0,.361,0],[w,.308,d],iron,.356,.036)
@@ -257,6 +298,9 @@ export function pontoon(cols:number, rows:number) {
       })
     }
   }
+}
+
+function mast(k:Kit,w:number,d:number) {
   // Slim radio mast on the aft float, clear of the construction grid.
   k.at([.5-w/2,0,.224-d/2],[0,0,0],()=>{
     k.box([0,.76,0],[.289,.265,.224],iron,.026)
@@ -269,7 +313,6 @@ export function pontoon(cols:number, rows:number) {
     k.rod([0,1.277,0],[.432,.646,0],.017,slate,5)
     k.rod([-.221,.689,.72],[0,1.254,0],.017,slate,5)
   })
-  return k.finish()
 }
 
 export function terminal() {

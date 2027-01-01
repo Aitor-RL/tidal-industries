@@ -1,5 +1,7 @@
 # Hoja de ruta por hitos
 
+**EX09 · 2027-01-01 · Expedición 0.3 local.** Inicio en isla, imán, ampliación por casilla y refinadoras en paralelo. Se completaron la comprobación de tipos, la compilación y la revisión visual de la escena inicial en el navegador de Codex. El propietario revisa la partida antes de ejecutar la [batería de Vitest](../tests/factory.test.ts) y las [comprobaciones de jugabilidad y migración](EXPEDITION.md#revisión-ex09). La versión permanece en local.
+
 **Revisión v0.2.** Tras la primera revisión del propietario se han adelantado colocación, economía comercial y mejoras individuales. La [entrega de Expedición](EXPEDITION.md) incluye alcance, criterios nuevos y pendientes. La tabla histórica de v0.1 no representa resultados de QA.
 
 Plan para una persona con apoyo puntual por especialidad. Las cifras son rangos iniciales de jornadas de trabajo efectivo, sin fechas comprometidas, reclutamiento, esperas externas ni revisiones extraordinarias. Revisarlas al cerrar cada hito. La [decisión D11](DECISIONS.md) adelanta la entrega de una vista previa local a las validaciones de H0–H5. Las casillas de aceptación siguen pendientes de evidencia.

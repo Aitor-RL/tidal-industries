@@ -1,5 +1,7 @@
 # MVP · Una bahía completa
 
+Para Expedición 0.3 se aplican los [criterios EX09](EXPEDITION.md#revisión-ex09). Las tablas siguientes corresponden al diseño clásico.
+
 **Pregunta de producto.** ¿Resulta divertido pasar de recoger a mano a dirigir una estación capaz de ceder una corriente para restaurar el mar? El producto mínimo es una misión local completa, repetible, con un final que se reconoce en la propia escena.
 
 ## Límite de entrega

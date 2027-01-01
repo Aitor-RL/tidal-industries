@@ -3,15 +3,15 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { ArrowRight, ArrowUpRight, Boxes, ChevronRight, Container, Factory, Gauge, LayoutGrid, Move, Package, Plus, Store, Trash2, TrendingUp, Trees } from 'lucide-react'
 import type { Group } from 'three'
 import { useGame } from '../store'
-import { grid,price,stockLimit,cycleTime,output,expansionCost,refund,upgradeCost,manualLimit,unitValue,maxLevel,maxUpgrade,padSlot,coastCost,woodIndex,pickupAmount,woodCooldown,type Machine,type Game,type Kind,type CoastProject } from '../domain/game'
+import { grid,landUnlocked,price,stockLimit,cycleTime,output,expansionCost,refund,upgradeCost,slotsFor,refineryBatch,refineryTime,unitValue,maxLevel,maxUpgrade,padSlot,coastCost,woodIndex,pickupAmount,woodCooldown,type Machine,type Game,type Kind,type CoastProject } from '../domain/game'
 import { MachineModel } from '../scene/Platform'
 import { Dialog } from './Panels'
 import { Art } from '../art'
 import { fmt,percent } from './shared'
 
 export const types={
-  crane:{name:'Grúa',icon:Container,model:'Poseidón',description:'Baja el gancho, recoge material y lo sube a la balsa. Se detiene si no hay espacio.'},
-  mill:{name:'Recicladora',icon:Factory,model:'Neptuno',description:'Convierte residuos en placas y dinero sin que tengas que accionar la palanca.'},
+  crane:{name:'Grúa',icon:Container,model:'Poseidón',description:'Recoge residuos del mar y los entrega en el depósito. Si está lleno, espera con la carga.'},
+  mill:{name:'Refinadora',icon:Factory,model:'Neptuno',description:'Procesa material del depósito compartido en paralelo con la isla. Mejora su velocidad y capacidad por separado.'},
   depot:{name:'Almacén',icon:Boxes,model:'Atlas',description:'Guarda más residuos entre entregas. Deja espacio libre para que tus grúas sigan trabajando.'}
 }
 const kinds:Kind[]=['crane','mill','depot']
@@ -30,12 +30,8 @@ interface Options {
   reduced:boolean
 }
 export function slotName(slot:number){return slot===padSlot?'Base costera':'ABCDE'[Math.floor(slot/5)]+(slot%5+1)}
-export const slotsFor=(level:number)=>{
-  const {cols,rows}=grid(level)
-  return Array.from({length:cols*rows},(_,i)=>Math.floor(i/cols)*5+i%cols)
-}
 function availableSlots(g:Game,kind:Kind){
-  const slots=slotsFor(g.level)
+  const slots=[...slotsFor(g.level)]
   if(g.cranePad&&kind==='crane')slots.push(padSlot)
   return slots.filter(slot=>!g.machines.some(m=>m.slot===slot))
 }
@@ -63,19 +59,18 @@ function Money(){
 }
 function Throughput({game:g}:{game:Game}){
   const rate=(kind:Kind)=>g.machines.filter(m=>m.kind===kind).reduce((sum,m)=>sum+output(m)*60_000/cycleTime(m),0)
-  const input=rate('crane'),capacity=rate('mill')
-  const warning=g.stock>=stockLimit(g)?'No queda espacio. Procesa material o amplía el almacenamiento.':
-    !input?'Arrastra residuos hasta la balsa para llenar el almacén.':
-    !capacity?'Usa la prensa manual o compra una recicladora para automatizar las ventas.':
-    input>capacity?'El almacén tenderá a llenarse. Mejora una recicladora o instala otra.':
-    input<capacity?'Las recicladoras pueden procesar más material. Aumenta la recogida de tus grúas.':
-    'La capacidad de reciclaje está equilibrada con la recogida.'
+  const input=rate('crane'),capacity=rate('mill')+refineryBatch(g)*60_000/refineryTime(g)
+  const warning=g.magnet||g.stock>=stockLimit(g)?'Hay carga en espera. Amplía el depósito o mejora la velocidad de refinado.':
+    !input?'Arrastra residuos hasta la refinadora de la isla. Una grúa automatiza la recogida.':
+    input>capacity?'El depósito tenderá a llenarse. Mejora la refinadora o instala otra.':
+    input<capacity?'Hay capacidad libre. Recoge a mano o incorpora más grúas.':
+    'Las grúas pueden mantener las refinadoras en marcha.'
   return <section className="throughput">
     <h3>Producción por minuto</h3>
     <div className="stats">
       <span>Recogida<b>{fmt(Math.round(input))} uds.</b></span>
-      <span>Reciclaje<b>{fmt(Math.round(capacity))} uds.</b></span>
-      <span>Venta máx.<b>{money(Math.floor(Math.min(input,capacity)*unitValue(g)))}</b></span>
+      <span>Refinado<b>{fmt(Math.round(capacity))} uds.</b></span>
+      <span>Venta auto.<b>{money(Math.floor(Math.min(input,capacity)*unitValue(g)))}</b></span>
     </div>
     <p>{warning}</p>
     <small>Capacidad teórica sin trabajo manual. El espacio y los tiempos de descarga pueden reducir la venta.</small>
@@ -86,13 +81,14 @@ function Catalog({page,setPage,place,close,reduced}:Options&{page:Extract<Indust
   const {game:g,dispatch}=useGame()
   const {kind,slot}=page
   const cost=price(g,kind),d=types[kind]
-  const available=availableSlots(g,kind).length
-  const template:Machine={kind,speed:1,capacity:1,id:0,slot:0,started:0,due:0,invested:cost}
+  const free=availableSlots(g,kind)
+  const available=free.length
+  const template:Machine={kind,speed:1,capacity:1,id:0,slot:0,started:0,due:0,cargo:0,invested:cost}
   const installed=g.machines.filter(m=>m.kind===kind).length
   function purchase(){
     if(!available)return setPage({tab:'raft'})
-    if(slot===undefined)return place({kind})
-    dispatch({type:'install',slot,kind})
+    if(slot===undefined&&available>1)return place({kind})
+    dispatch({type:'install',slot:slot??free[0],kind})
     close()
   }
   return <>
@@ -114,56 +110,51 @@ function Catalog({page,setPage,place,close,reduced}:Options&{page:Extract<Indust
     </div>
     <button className="primary" onClick={purchase} disabled={!!available&&g.cash<cost}>
       {!available?'Ampliar o reorganizar':g.cash<cost?'Faltan '+money(cost-g.cash):
-        (slot!==undefined?'Comprar en '+slotName(slot):'Elegir casilla')+' · '+money(cost)}
+        (slot!==undefined?'Comprar en '+slotName(slot):available===1?'Comprar en '+slotName(free[0]):'Elegir casilla')+' · '+money(cost)}
     </button>
     <div className="links">
-      <button onClick={()=>setPage({tab:'raft'})}><LayoutGrid size={16}/>Mi balsa</button>
-      <button onClick={()=>setPage({tab:'coast',feature:'refinery'})}><Trees size={18}/>Costa</button>
+      <button onClick={()=>setPage({tab:'raft'})}><LayoutGrid size={16}/>Mi muelle</button>
+      <button onClick={()=>setPage({tab:'coast',feature:'refinery'})}><Trees size={18}/>Isla</button>
     </div>
   </>
 }
 
-function Raft({setPage}:Options){
+function Raft({setPage,close}:Options){
   const {game:g,dispatch}=useGame()
-  const size=grid(g.level)
   const slots=slotsFor(g.level)
   const cost=expansionCost(g)
   const next={...g,level:Math.min(g.level+1,maxLevel)}
   const nextSlots=slotsFor(next.level)
   const machines=useMemo(()=>new Map(g.machines.map(m=>[m.slot,m])),[g.machines])
   return <>
-    <div className="line"><strong>Nivel {g.level} de {maxLevel}</strong><Money/></div>
+    <div className="line"><strong>{g.level?g.level+' de '+maxLevel+' casillas':'Tu primer muelle'}</strong><Money/></div>
     <div className="blueprint">
-      <div className="line"><span>Plano de cubierta</span><span>{size.cols} × {size.rows}</span></div>
+      <div className="line"><span>{g.level?'Plano de cubierta':'Primera casilla'}</span><span>{cost>0?money(cost):'Completo'}</span></div>
       <div className="layoutGrid" style={{gridTemplateColumns:'repeat('+grid(next.level).cols+',1fr)'}}>
         {nextSlots.map(slot=>{
           const m=machines.get(slot)
           const locked=!slots.includes(slot)
           const Icon=m?types[m.kind].icon:Plus
           return <button key={slot} className={locked?'future':m?'installed':''}
-            title={slotName(slot)+' · '+(locked?'Siguiente nivel':m?types[m.kind].name:'Libre')}
+            style={{gridColumn:slot%5+1,gridRow:Math.floor(slot/5)+1}}
+            title={slotName(slot)+' · '+(locked?'Ampliación':m?types[m.kind].name:'Libre')}
             disabled={locked} onClick={()=>setPage(m?{tab:'machine',id:m.id}:{tab:'shop',kind:'crane',slot})}>
               <Icon size={19}/><small>{slotName(slot)}</small>
           </button>
         })}
       </div>
-      <small>{g.machines.filter(m=>m.slot!==padSlot).length} / {slots.length} ocupadas{cost>0?' · En amarillo, próxima ampliación':''}</small>
+      <small>{slots.length?g.machines.filter(m=>m.slot!==padSlot).length+' / '+slots.length+' ocupadas · ':''}{cost>0?'En amarillo, próxima ampliación':'Muelle completo'}</small>
     </div>
-    {cost>0?<><div className="stats">
-      <span>Casillas<b>{slots.length} → {nextSlots.length}</b></span>
-      <span>Por unidad<b>{money(unitValue(g))} → {money(unitValue(next))}</b></span>
-      <span>Almacenaje<b>{stockLimit(g)} → {stockLimit(next)}</b></span>
-    </div>
-    <p>La prensa manual pasará de {manualLimit(g)} a {manualLimit(next)} unidades por carga. Tus máquinas se quedan en sus casillas.</p>
+    {cost>0?<><p>{g.level?'Añade una casilla para instalar otra máquina. Conservas las máquinas y sus mejoras.':'Construye tu primera casilla junto a la isla. Toca el signo + para elegir una máquina. La primera grúa cuesta '+money(price(g,'crane'))+'.'}</p>
     <div className="bar"><i style={{width:percent(g.cash,cost)}}/></div>
-    <button className="primary" disabled={g.cash<cost} onClick={()=>dispatch({type:'expand'})}><ArrowUpRight size={21}/>Ampliar por {money(cost)}</button>
-    {g.cash<cost&&<p>Faltan {money(cost-g.cash)} para el nivel {next.level}.</p>}</>:<div className="box">Tu balsa tiene todas las ampliaciones.</div>}
+    <button className="primary" disabled={g.cash<cost} onClick={()=>{dispatch({type:'expand'});close()}}><ArrowUpRight size={21}/>{g.level?'Ampliar':'Construir muelle'} · {money(cost)}</button>
+    {g.cash<cost&&<p>Faltan {money(cost-g.cash)} para comprar esta casilla.</p>}</>:<div className="box">Tu plataforma tiene todas las ampliaciones.</div>}
     <Throughput game={g}/>
-    <h3>Maquinaria</h3>
+    {!!g.machines.length&&<h3>Maquinaria</h3>}
     {g.machines.map(m=>{const Icon=types[m.kind].icon
       return <button className="project" key={m.id} onClick={()=>setPage({tab:'machine',id:m.id})}><Icon/>
         <span className="grow">{types[m.kind].name} #{m.id}</span>{slotName(m.slot)}<ChevronRight size={16}/></button>})}
-    <button className="secondary" onClick={()=>setPage({tab:'shop',kind:'crane'})}><Store size={19}/>Ver tienda</button>
+    {g.level>0&&<button className="secondary" onClick={()=>setPage({tab:'shop',kind:'crane'})}><Store size={19}/>Ver tienda</button>}
   </>
 }
 
@@ -185,10 +176,10 @@ function Upgrades({page,setPage,place,close,reduced}:Options&{page:Extract<Indus
       <button className="primary danger" onClick={()=>{dispatch({type:'sell',id:m.id});close()}}>Confirmar venta</button>
       <button className="secondary" onClick={()=>setSale(false)}>Conservar</button>
     </div>:<>
-      {depot?<div className="box">Capacidad total de la balsa · {g.stock} / {stockLimit(g)}</div>:
+      {depot?<div className="box">Depósito compartido · {g.stock} / {stockLimit(g)}</div>:
         <div className="cycle">
-          <div className="line"><strong>{!m.due?(m.kind==='mill'?'Sin material':'Almacén lleno'):
-            m.kind==='mill'?'Reciclando':g.ms-m.started<(m.due-m.started)*.5?'Bajando gancho':'Subiendo carga'}</strong>
+          <div className="line"><strong>{!m.due?(m.kind==='mill'?'Sin material':m.cargo?'Esperando · '+m.cargo+' uds.':'Depósito lleno'):
+            m.kind==='mill'?'Refinando':g.ms-m.started<(m.due-m.started)*.5?'Bajando gancho':'Subiendo carga'}</strong>
             <b>{m.due?(Math.max(0,m.due-g.ms)/1000).toFixed(1)+' s':'En espera'}</b>
           </div>
           <div className="bar"><i style={{width:m.due?percent(g.ms-m.started,m.due-m.started):'0%'}}/></div>
@@ -208,14 +199,14 @@ function Upgrades({page,setPage,place,close,reduced}:Options&{page:Extract<Indus
         </div>
       })}
       <div className="tabs">
-        <button onClick={()=>full?setPage({tab:'raft'}):place({kind:m.kind,moveId:m.id})}><Move size={17}/>{full?'Ver balsa':'Mover'}</button>
+        <button onClick={()=>full?setPage({tab:'raft'}):place({kind:m.kind,moveId:m.id})}><Move size={17}/>{full?'Ver muelle':'Mover'}</button>
         <button onClick={()=>setSale(true)}><Trash2 size={16}/>Vender</button>
       </div>
-      <button className="link" onClick={()=>setPage({tab:'raft'})}>← Gestión de la balsa</button>
+      <button className="link" onClick={()=>setPage({tab:'raft'})}>← Gestión del muelle</button>
     </>}
   </>
 }
-const coastLabels={refinery:'Refinería',grove:'Césped y árboles',pad:'Base para grúa'}
+const coastLabels={refinery:'Refinadora',grove:'Césped y árboles',pad:'Base para grúa'}
 function CoastPanel({page,setPage}:Options&{page:Extract<IndustryPage,{tab:'coast'}>}){
   const {game:g,dispatch}=useGame()
   const {feature}=page
@@ -223,41 +214,48 @@ function CoastPanel({page,setPage}:Options&{page:Extract<IndustryPage,{tab:'coas
   const crane=g.machines.find(m=>m.slot===padSlot)
   const ready=g.grove&&g.readyAt[woodIndex]<=g.ms
   const seconds=Math.max(0,Math.ceil((g.readyAt[woodIndex]-g.ms)/1000))
-  const next={...g,refinery:g.refinery+1}
+  const next=cost&&feature==='refinery'?{...g,refinery:g.refinery+1}:g
+  const coastAvailable=landUnlocked(g)
+  const rate=(game:Game)=>Math.round(60_000*refineryBatch(game)/refineryTime(game))
   return <>
-    <div className="line"><strong>Bases de Bahía Aguja</strong><Money/></div>
-    <div className="tabs shopKinds">
+    <div className="line"><strong>Isla de Bahía Aguja</strong><Money/></div>
+    {coastAvailable&&<div className="tabs shopKinds">
       {(['refinery','grove','pad'] as const).map(f=><button key={f} aria-pressed={feature===f}
         onClick={()=>setPage({tab:'coast',feature:f})}>{coastLabels[f]}</button>)}
-    </div>
+    </div>}
     {feature==='refinery'?<div className="box">
-      <h3><Factory size={21}/> Refinería · nivel {g.refinery}</h3>
-      <p>Procesa residuos y madera con la palanca. Cada mejora aumenta el valor de venta de todo el material reciclado.</p>
+      <h3><Factory size={21}/> Refinadora · nivel {g.refinery}</h3>
+      <p>Acerca la carga al imán. La máquina procesa y vende cada lote automáticamente. Las refinadoras flotantes comparten el depósito.</p>
       <div className="stats">
-        <span>Valor por unidad<b>{money(unitValue(g))}{cost>0&&' → '+money(unitValue(next))}</b></span>
-        <span>Carga manual<b>{manualLimit(g)}{cost>0&&' → '+manualLimit(next)}</b></span>
+        <span>Uds./min<b>{rate(g)}{cost>0&&' → '+rate(next)}</b></span>
+        <span>Depósito<b>{stockLimit(g)}{cost>0&&' → '+stockLimit(next)}</b></span>
+        <span>Venta/ud.<b>{money(unitValue(g))}{cost>0&&' → '+money(unitValue(next))}</b></span>
       </div>
+      <div className="line"><strong>Depósito</strong>{g.stock} / {stockLimit(g)}</div>
+      <div className="bar"><i style={{width:percent(g.stock,stockLimit(g))}}/></div>
+      {g.magnet>0&&<p>El imán sostiene {g.magnet} uds. Se descargarán cuando haya espacio.</p>}
+      {!cost&&<p>Has alcanzado el nivel máximo.</p>}
     </div>:feature==='grove'?<div className="box">
       <h3><Trees size={21}/> Parcela de césped</h3>
-      <p>Planta árboles para recoger {pickupAmount(woodIndex)} unidades de madera de poda cada {woodCooldown/1000} s. Puedes llevarla a la refinería con los residuos.</p>
-      {g.grove&&<button className="secondary" disabled={!ready||g.stock>=stockLimit(g)}
+      <p>Planta árboles para recoger {pickupAmount(woodIndex)} unidades de madera de poda cada {woodCooldown/1000} s. Puedes llevarla a la refinadora con los residuos.</p>
+      {g.grove&&<button className="secondary" disabled={!ready||g.magnet>0}
         onClick={()=>dispatch({type:'pickup',index:woodIndex})}>{ready?'Recoger la poda':'Próxima poda en '+seconds+' s'}</button>}
     </div>:<div className="box">
       <h3><Container size={21}/> Base costera</h3>
-      <p>Refuerza la parcela del muelle para instalar o mover una grúa en tierra sin ocupar espacio en la balsa. La grúa se compra aparte.</p>
+      <p>Instala o mueve una grúa a tierra para dejar una casilla libre en el muelle. La grúa se compra aparte.</p>
       {g.cranePad&&<button className="secondary" onClick={()=>setPage(crane?{tab:'machine',id:crane.id}:{tab:'shop',slot:padSlot,kind:'crane'})}>
         {crane?'Ver grúa costera':'Elegir una grúa'}
       </button>}
     </div>}
     {cost>0&&<button className="primary" disabled={g.cash<cost} onClick={()=>dispatch({type:'coast',project:feature})}>
-      {feature==='refinery'?'Mejorar refinería':feature==='grove'?'Plantar árboles':'Construir la base'} · {money(cost)}
+      {feature==='refinery'?'Mejorar refinadora':feature==='grove'?'Plantar árboles':'Construir la base'} · {money(cost)}
     </button>}
   </>
 }
 
 export function Industry(props:Options){
   const p=props.page
-  return <Dialog title={p.tab==='shop'?'Tienda':p.tab==='raft'?'Mi balsa':p.tab==='coast'?'Costa':'Mejoras'} close={props.close} side>
+  return <Dialog title={p.tab==='shop'?'Tienda':p.tab==='raft'?'Mi muelle':p.tab==='coast'?'Isla':'Mejoras'} close={props.close} side>
     {p.tab==='shop'?<Catalog {...props} page={p}/>:p.tab==='raft'?<Raft {...props}/>:p.tab==='coast'?<CoastPanel {...props} page={p}/>:<Upgrades {...props} key={p.id} page={p}/>}
   </Dialog>
 }

@@ -76,7 +76,7 @@ function Workshop({onClose,go}:{onClose:()=>void;go:(p:Page)=>void}){
   }
   return <>
     <div className="line"><b>Proyectos · {order.filter(i=>g.owned[i]).length}/{order.length}</b><span className="cost"><Art name="plates" size={25}/>{fmt(g.plates)}</span></div>
-    <p>{projectsPaused?'Los proyectos de la bahía están en pausa. Las placas se conservan.':'Usa las placas que recuperas al reciclar para investigar y restaurar la bahía.'}</p>
+    <p>{projectsPaused?'Los proyectos de la bahía están en pausa. Tu progreso se conserva.':'Usa las placas que recuperas al reciclar para investigar y restaurar la bahía.'}</p>
     {order.map(id=><ProjectCard key={id} game={g} id={id} select={()=>show(id)}/>)}
   </>
 }
@@ -85,7 +85,7 @@ function MapPanel({go,zone}:{go:(p:Page)=>void;zone:Zone}){
   const {game:g,setRoute}=useGame(),v=view(g)
   const [z,set]=useState(zone)
   if(!g.owned.E)return <>
-    <div className="hero"><Art name="map" size={78}/><h3>Bahía Aguja</h3><p>Recoge material en el agua y utiliza la refinería costera para financiar las primeras máquinas.</p></div>
+    <div className="hero"><Art name="map" size={78}/><h3>Bahía Aguja</h3><p>Recoge material en el agua y utiliza la refinadora de la isla para financiar las primeras máquinas.</p></div>
     <div className="box"><h3>Cala y Canal</h3><p>Cada 90 segundos cambia la corriente fuerte. Sigue su recorrido para recoger tres lotes en lugar de uno.</p></div>
     <button className="primary" onClick={()=>go('taller')}>Ir al taller</button>
   </>
@@ -131,18 +131,19 @@ function FactoryPanel({go}:{go:(p:Page)=>void}){
 function Journal({go,win}:{go:(p:Page)=>void;win:boolean}){
   const g=useGame(s=>s.game), stats=g.victory??g
   return <>
-    <div className="hero"><Art name={g.victory?'star':'book'} size={64}/><h3>{g.victory?'¡El faro vuelve a brillar!':'Devuelve la vida a la bahía'}</h3>
-      <p>{g.victory?'Los dos arrecifes están a salvo. La estación puede seguir trabajando.':'Recoge residuos, fabrica placas y úsalas para restaurar Cala y Canal.'}</p></div>
-    <div className="stats"><span>Tiempo<b>{duration(stats.ms)}</b></span><span>Placas<b>{fmt(stats.produced)}</b></span><span>Auto<b>{stats.trips?Math.round(stats.autoTrips*100/stats.trips)+'%':'—'}</b></span></div>
+    <div className="hero"><Art name={g.victory?'star':'book'} size={64}/><h3>{g.victory?'¡El faro vuelve a brillar!':'De la isla al mar'}</h3>
+      <p>{g.victory?'Los dos arrecifes están a salvo. La estación puede seguir trabajando.':'Limpia la bahía, construye tu muelle y convierte tu isla en una fábrica flotante.'}</p></div>
+    <div className="stats"><span>Tiempo<b>{duration(stats.ms)}</b></span><span>Procesado<b>{fmt(stats.produced)} uds.</b></span><span>Ventas<b>{fmt(g.earned)} $</b></span></div>
     {g.victory&&<small>Resultados de la primera vez que encendiste el faro.</small>}
     {!win&&<>
       {[
-        [g.earned>0,'Recicla tus primeros residuos','Arrastra un objeto hasta la costa o la cubierta. También puedes tocarlo y elegir Guardar residuos. Desliza la palanca para procesar la carga.'],
-        [g.machines.some(m=>m.kind==='crane'),'Compra una grúa','Abre la tienda y selecciona una casilla libre. Recibes el material cuando el gancho vuelve a subir.'],
-        [g.machines.some(m=>m.kind==='mill'),'Automatiza las ventas','Instala una recicladora para convertir los residuos en dinero. Selecciona cualquier máquina para mejorarla.'],
-        [g.level>1,'Amplía la balsa','Pulsa Balsa para comprar nuevas filas y columnas. Cada nivel aumenta el precio de venta del material.'],
-        [g.grove,'Planta árboles','Abre Costa, planta árboles y recoge la madera de poda para reciclarla.'],
-        [g.refinery>1,'Mejora la refinería','Aumenta la capacidad de la palanca y el valor de venta de cada unidad.'],
+        [g.earned>0,'Haz tu primera venta','Arrastra un residuo hacia la refinadora o toca primero el objeto y luego la máquina. El imán sujeta la carga hasta que haya espacio.'],
+        [g.level>0,'Construye el muelle','Toca el contorno junto a la isla y compra la primera casilla.'],
+        [g.machines.some(m=>m.kind==='crane'),'Instala una grúa','Toca el + del muelle. La grúa entrega material al subir el gancho. Puedes seguir recogiendo a mano.'],
+        [g.level>1,'Amplía el muelle','Toca el siguiente espacio exterior para ver su precio y comprarlo.'],
+        [g.refinery>1,'Mejora la refinadora','Toca la máquina en tierra para aumentar el ritmo de producción, el valor de venta y la capacidad del depósito.'],
+        [g.machines.some(m=>m.kind==='mill'),'Procesa en paralelo','Añade una refinadora flotante si el depósito se llena a menudo. Cada máquina tiene sus propias mejoras.'],
+        [g.grove,'Planta árboles','Tras instalar la primera grúa, abre Isla para plantar árboles y recoger la madera de poda.'],
       ].map(([done,label,text],i)=><div className="step" key={i}><b className={done?'ok':''}>{done?<Check size={17}/>:i+1}</b><div><strong>{label}</strong><p>{text}</p></div></div>)}
       <button className="secondary" onClick={()=>go('taller')}>{projectsPaused?'Proyectos en pausa':'Ver proyectos'}</button>
     </>}
@@ -171,7 +172,7 @@ function Settings({prefs:p,setPrefs,close}:SettingsProps){
     <div className="tabs"><button onClick={s.exportSave}><Download size={17}/> Exportar</button><button onClick={()=>upload.current?.click()}><Upload size={17}/> Importar</button></div>
     <input ref={upload} hidden type="file" accept=".json,application/json" onChange={e=>{set(e.target.files?.[0]??null);e.target.value=''}}/>
     <button className="secondary red" onClick={()=>set('reset')}><RotateCcw size={17}/> Nueva partida</button>
-    <p><CircleHelp size={15}/> Usa dos dedos para acercar la cámara. Con teclado, R recoge un lote, Espacio procesa, + y − ajustan la cámara, 0 encuadra y Esc cancela.</p>
+    <p><CircleHelp size={15}/> Usa dos dedos para acercar la cámara. Con teclado, R recoge un lote, + y − ajustan la cámara, 0 encuadra y Esc cancela.</p>
     {import.meta.env.VITE_CLASSIC_URL&&<a className="link" href={import.meta.env.VITE_CLASSIC_URL}>Abrir la partida clásica de la versión 0.1</a>}
   </>
 }

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ChevronRight, FastForward, Focus, LayoutGrid, X, Store, MapPin, Minus, Plus, Settings, Volume2, VolumeX, Waves, CircleCheck } from 'lucide-react'
+import { ChevronRight, FastForward, Focus, LayoutGrid, X, Store, MapPin, Minus, Plus, Settings, Volume2, VolumeX, Waves } from 'lucide-react'
 import '@fontsource-variable/nunito'
 import './styles.css'
 import { Art, type ArtName } from './art'
 import { World, type FindDrop } from './scene/World'
 import type { CoastFeature } from './scene/Coast'
 import { startGame, useGame } from './store'
-import { area,duration,fmt,goal,percent,type Page,type Prefs } from './ui/shared'
+import { area,duration,fmt,baseStatus,type Page,type Prefs } from './ui/shared'
 import { Dialog, Panel } from './ui/Panels'
 import { unlockAudio,useSound } from './sound'
 import { stockLimit, intervalMs, view,pickupAmount,price,expansionCost,padSlot,usableSlot,woodIndex,type Zone } from './domain/game'
@@ -32,10 +32,10 @@ function ReturnReport(){
   if(!report)return null
   return <Dialog title="De vuelta a la bahía" close={dismissReport}>
     <p>La estación trabajó durante {duration(report.elapsedMs)}.</p>
-    <div className="stats"><span>Placas<b>+{fmt(report.plates)}</b></span><span>Ventas<b>+{money(report.earned)}</b></span><span>Residuos<b>{report.stockDelta>0?'+':''}{report.stockDelta}</b></span></div>
+    <div className="stats"><span>Procesado<b>+{fmt(report.plates)}</b></span><span>Ventas<b>+{money(report.earned)}</b></span><span>Residuos<b>{report.stockDelta>0?'+':''}{report.stockDelta}</b></span></div>
     {report.skippedMs>0&&<p>No se contabilizaron {duration(report.skippedMs)} por el límite de 8 horas.</p>}
     {report.restored.map(z=><p key={z}>{area[z]} se ha restaurado.</p>)}
-    <p>{goal(game).label}</p>
+    <p>{baseStatus(game).label}</p>
     <button className="primary" onClick={dismissReport}>Continuar</button>
   </Dialog>
 }
@@ -73,64 +73,77 @@ function App(){
   const dragged=useRef<Drag|null>(null)
   const [picked,setPicked]=useState<number|null>(null)
   const dropRef=useRef<FindDrop|null>(null)
-  const lastDrop=useRef(-Infinity)
+  // Solo suprimir el clic sintético del gesto que acaba de entregar una carga.
+  const consumed=useRef(false)
   const pinch=useRef<number|null>(null)
   const [tip,setTip]=useState('')
   const last=useRef(g)
   const modal=!!page||!!s.report||s.status!=='ready'||!!industry
   const openMap=(z:Zone)=>{if(!placing){select(z);go('mapa')}}
-  const objective=goal(g)
+  const objective=baseStatus(g)
   const canExpand=expansionCost(g)>0&&g.cash>=expansionCost(g)
-  const amount=objective.shop?g.cash:g.plates
-  const openShop=()=>{setPlacing(null);setIndustry({tab:'shop',kind:objective.shop==='mill'?'mill':'crane'})}
+  const openShop=()=>{setPlacing(null);setIndustry({tab:'shop'})}
   const openCoast=(feature:CoastFeature='refinery')=>{setPlacing(null);setIndustry({tab:'coast',feature})}
   const openRaft=()=>{setPlacing(null);setIndustry({tab:'raft'})}
-  const showGoal=()=>objective.shop==='raft'?openRaft():objective.shop==='coast'?openCoast():openShop()
+  const showGoal=()=>{
+    if(typeof objective.id==='number')setIndustry({tab:'machine',id:objective.id})
+    else if(objective.id==='raft')openRaft()
+    else openShop()
+  }
   const zoomBy=(step:number)=>setZoom(z=>limitZoom(z+step))
   const onSlot=(slot:number)=>{
-    if(modal||dragged.current||pinch.current!==null||performance.now()-lastDrop.current<350)return
+    if(modal||dragged.current||consumed.current||pinch.current!==null)return
     const machine=g.machines.find(m=>m.slot===slot)
     if(placing){
       if(!usableSlot(g,slot,placing.kind)){setTip('La base costera admite grúas');return}
       if(machine){setTip('Elige una casilla libre con el signo +');return}
       if(placing.moveId!==undefined)s.dispatch({type:'move',id:placing.moveId,slot})
       else s.dispatch({type:'install',slot,kind:placing.kind})
-      setTip(placing.moveId?'Máquina reubicada':'Instalación completada')
+      setTip(placing.moveId?'Traslado completado':placing.kind==='forest'?'Toca los árboles para talar':placing.kind==='house'?'Toca la casa para contratar':'Construcción completada')
       setPlacing(null)
       setZoom(1)
       return
     }
-    setIndustry(machine?{tab:'machine',id:machine.id}:{tab:'shop',slot,kind:slot!==padSlot&&objective.shop==='mill'?'mill':'crane'})
+    setIndustry(machine?{tab:'machine',id:machine.id}:{tab:'shop',slot,kind:slot===padSlot?'crane':undefined})
   }
   const onGrab=(index:number,x:number,y:number,pointerId:number)=>{
     if(placing||modal||dragged.current||pinch.current!==null)return
-    if(g.stock>=stockLimit(g)){setTip('Almacén lleno · Procesa una carga');return}
+    consumed.current=true
+    if(g.magnet){setTip('El imán todavía está descargando');return}
     setPicked(null)
     dragged.current={index,x,y,pointerId}
     setDrag(dragged.current)
     setTip('')
   }
   useEffect(()=>{
-    const cancel=()=>{dragged.current=null;setDrag(null)}
+    const cancel=()=>{
+      dragged.current=null
+      setDrag(null)
+    }
+    const deliver=(d:Drag)=>{
+      s.dispatch({type:'pickup',index:d.index})
+      setPicked(null)
+      cancel()
+    }
     const move=(e:PointerEvent)=>{
       const d=dragged.current
-      if(d&&d.pointerId===e.pointerId){
-        if(e.pointerType==='mouse'&&e.buttons===0){cancel();return}
-        setDrag({...d,x:e.clientX,y:e.clientY})
+      if(!d||d.pointerId!==e.pointerId)return
+      if(e.pointerType==='mouse'&&e.buttons===0){cancel();return}
+      if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>6&&dropRef.current?.(e.clientX,e.clientY)){
+        deliver(d)
+        return
       }
+      setDrag({...d,x:e.clientX,y:e.clientY})
     }
     const finish=(e:PointerEvent)=>{
       const d=dragged.current
       if(!d||d.pointerId!==e.pointerId)return
-      lastDrop.current=performance.now()
-      if(!modal&&dropRef.current?.(e.clientX,e.clientY)&&Math.hypot(e.clientX-d.x,e.clientY-d.y)>5){
-        s.dispatch({type:'pickup',index:d.index})
-        setPicked(null)
-      }else if(!modal){
-        setPicked(d.index)
-      }
+      const tap=Math.hypot(e.clientX-d.x,e.clientY-d.y)<=6
+      if(!modal&&!tap&&dropRef.current?.(e.clientX,e.clientY))return deliver(d)
+      setPicked(tap&&!modal?d.index:null)
       cancel()
     }
+    if(modal){cancel();setPicked(null);return}
     window.addEventListener('pointermove',move)
     window.addEventListener('pointerup',finish)
     window.addEventListener('pointercancel',cancel)
@@ -146,7 +159,7 @@ function App(){
     if(picked===null)return
     s.dispatch({type:'pickup',index:picked})
     setPicked(null)
-    lastDrop.current=performance.now()
+    consumed.current=true
   }
   const activeDrop=drag?dropRef.current?.(drag.x,drag.y)??null:null
   useEffect(()=>{
@@ -178,14 +191,11 @@ function App(){
     const keys=(event:KeyboardEvent)=>{
       if(modal||event.altKey||event.metaKey||event.ctrlKey)return
       if(event.key==='Escape'){if(placing)setZoom(1);setPlacing(null);dragged.current=null;setDrag(null);setPicked(null)}
-      if(!placing&&!event.repeat&&event.key.toLowerCase()==='r'){
+      if(!placing&&!dragged.current&&!event.repeat&&event.key.toLowerCase()==='r'){
+        setPicked(null)
         const {game,dispatch}=useGame.getState()
         const index=game.readyAt.findIndex((t,i)=>t<=game.ms&&(i!==woodIndex||game.grove))
         if(index!==-1)dispatch({type:'pickup',index})
-      }
-      if(!placing&&event.code==='Space'&&!(event.target instanceof HTMLButtonElement)){
-        event.preventDefault()
-        if(!event.repeat)s.dispatch({type:'process'})
       }
       if(event.key==='+'||event.key==='=')zoomBy(.1)
       if(event.key==='-')zoomBy(-.1)
@@ -204,15 +214,20 @@ function App(){
     }
   },[])
   return <main className={prefs.reduced?'reduced':''}>
-    <div className="sea" onClickCapture={e=>{
-        if(performance.now()-lastDrop.current<350){e.stopPropagation();return}
-        if(picked!==null&&dropRef.current?.(e.clientX,e.clientY)){
-          e.stopPropagation()
-          storePicked()
+    <div className="sea" onPointerDownCapture={e=>{
+        if(e.isPrimary!==false)consumed.current=false
+      }} onClickCapture={e=>{
+        if(consumed.current||pinch.current!==null){e.stopPropagation();return}
+        if(picked!==null){
+          if(dropRef.current?.(e.clientX,e.clientY)){
+            e.stopPropagation()
+            storePicked()
+          }else setPicked(null)
         }
       }} onWheel={e=>{if(!modal&&!drag&&!e.ctrlKey)zoomBy(-Math.sign(e.deltaY)*.08)}}
       onTouchStart={e=>{
         if(e.touches.length!==2)return
+        consumed.current=true
         const [a,b]=[e.touches[0],e.touches[1]]
         pinch.current=Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))/zoom
         dragged.current=null
@@ -229,7 +244,8 @@ function App(){
       {failed?<button className="no-gl" onClick={()=>setFailure(false)}>Recuperar la vista 3D · Se necesita WebGL 2</button>:
         <World key={String(prefs.low)} game={g} low={prefs.low} reduced={prefs.reduced} zoom={zoom} building={!!placing} onSlot={onSlot} onGrab={onGrab} dragging={drag?.index??null}
           dropRef={dropRef} activeDrop={activeDrop} onCoast={openCoast}
-          onSelect={()=>{if(!placing&&!dragged.current)openRaft()}} onZone={openMap} onFailure={fail}/>}
+          targeting={!!drag||picked!==null} onExpand={()=>{if(!placing&&!consumed.current)openRaft()}}
+          onSelect={()=>{if(!placing&&!dragged.current&&!consumed.current)openRaft()}} onZone={openMap} onFailure={fail}/>}
     </div>
     <div className="brand">
       <div className="logo" role="img" aria-label="Tidal Industries"><img src="./wave.svg" alt=""/><div>TIDAL<span>INDUSTRIES</span></div></div>
@@ -237,8 +253,7 @@ function App(){
     </div>
     <section className="resources" aria-label="Recursos">
       <Meter name="cash" label="Dinero" amount={g.cash} open={openShop}/>
-      <Meter name="raw" label="Residuos" amount={g.stock} max={stockLimit(g)} open={openRaft}/>
-      <Meter name="plates" label="Placas" amount={g.plates} open={()=>go('diario')}/>
+      <Meter name="raw" label="Depósito" amount={g.stock} max={stockLimit(g)} open={()=>openCoast()}/>
     </section>
     <div className="tools">
       <button className="tile speed" title="Cambiar velocidad" aria-label={'Velocidad '+s.speed+' por uno. Cambiar velocidad'} onClick={()=>s.setSpeed(s.speed===1?2:s.speed===2?5:1)}><FastForward size={18} fill="currentColor"/>{s.speed}×</button>
@@ -246,39 +261,31 @@ function App(){
       <button className="tile circle" title="Ajustes" aria-label="Ajustes" onClick={()=>go('ajustes')}><Settings/></button>
     </div>
     {!placing&&<><nav aria-label="Estación">
-      <button className="tile shortcut shopIcon" onClick={openShop}><Store size={33}/><span>Tienda</span>{(objective.shop==='crane'||objective.shop==='mill')&&amount>=objective.target&&<i className="dot">!</i>}</button>
-      <button className="tile shortcut" onClick={openRaft}><LayoutGrid size={31}/><span>Balsa <b>{g.level}</b></span>{canExpand&&<i className="dot">!</i>}</button>
-      <button className="tile shortcut" onClick={()=>openCoast()}><Waves size={31}/><span>Costa</span></button>
-      {menu.map(([key,art,title])=><button key={key} className="tile shortcut" onClick={()=>key==='mapa'?openMap(v.route):go(key)}>
+      <button className="tile shortcut shopIcon" onClick={openShop}><Store size={33}/><span>Construir</span></button>
+      <button className="tile shortcut" onClick={openRaft}><LayoutGrid size={31}/><span>Base · {g.level}</span>{canExpand&&<i className="dot">!</i>}</button>
+      <button className="tile shortcut" onClick={()=>openCoast()}><Waves size={31}/><span>Isla</span></button>
+      {menu.filter(([key])=>key!=='mapa'||g.owned.D).map(([key,art,title])=><button key={key} className="tile shortcut" onClick={()=>key==='mapa'?openMap(v.route):go(key)}>
         <Art name={art} size={47}/><span>{title}</span>
       </button>)}
     </nav>
     <button className="goal tile" onClick={showGoal}>
-      <span className="ribbon"><Art name="star" size={29}/> {g.victory&&!objective.shop?'MISIÓN COMPLETA':'OBJETIVO ACTUAL'}</span>
+      <span className="ribbon"><Art name="star" size={29}/> TU BASE</span>
       <span className="mission">{objective.label}<ChevronRight size={19}/></span>
-      {objective.target>0?<span className="row">
-        <Art name={objective.shop?'cash':'plates'} size={28}/><span className="bar"><i style={{width:percent(amount,objective.target)}}/></span>
-        <span>{fmt(Math.min(amount,objective.target))} <em>/ {fmt(objective.target)}</em></span>
-      </span>:<span className="row"><CircleCheck size={19}/>Ver refinería</span>}
+      <span className="row"><LayoutGrid size={17}/>{objective.hint}</span>
     </button>
-    <Process game={g} onProcess={()=>s.dispatch({type:'process'})} onShop={showGoal}/>
+    <Process game={g} dragging={drag?.index??null} selected={picked} cancel={()=>setPicked(null)}
+      onRefinery={()=>openCoast()}/>
     </>}
     {placing&&<div className="placement">
       <strong>{placing.moveId?'Mover':'Colocar'} · {types[placing.kind].name} {!placing.moveId&&money(price(g,placing.kind))}</strong>
-      <span>Toca un hueco libre marcado con +</span>
+      <span>{placing.kind==='road'?'Empieza en A1 o prolonga un camino':placing.kind==='house'||placing.kind==='forest'?'Junto al camino para automatizar':'Toca una parcela con +'}</span>
       <button className="circle" aria-label="Cancelar" onClick={()=>{setPlacing(null);setZoom(1)}}><X/></button>
     </div>}
     {drag&&<div className="dragging">
-      <div className={'drop '+(activeDrop?'inside':'')}>{activeDrop==='raft'?'Suelta en la balsa':activeDrop==='coast'?'Suelta en la costa':'Lleva la carga a tierra o a la balsa'}</div>
-      <div className="picked" style={{left:drag.x,top:drag.y}}><Art name="raw" size={47}/>+{Math.max(0,Math.min(stockLimit(g)-g.stock,pickupAmount(drag.index)))}</div>
-    </div>}
-    {picked!==null&&!modal&&!placing&&<div className="selectedCargo tile">
-      <button onClick={storePicked}>Guardar {picked===woodIndex?'madera':'residuos'}</button>
-      <button aria-label="Cancelar recogida" onClick={()=>setPicked(null)}><X size={18}/></button>
+      <div className="picked" style={{left:drag.x,top:drag.y}}><Art name="raw" size={47}/>×{pickupAmount(drag.index)}</div>
     </div>}
     {gain&&<div className="gain" key={gain.id}>+{fmt(gain.amount)} <Art name={gain.type} size={38}/></div>}
     <div className="zoom">
-      <button className="tile levelButton" onClick={openRaft}>Nv. {g.level} <LayoutGrid size={18}/></button>
       <div className="tile zoomset">
         <button aria-label="Alejar" disabled={zoom<=.85} onClick={()=>zoomBy(-.12)}><Minus/></button>
         <button aria-label="Restablecer encuadre" onClick={()=>setZoom(1)}><Focus size={21}/></button>

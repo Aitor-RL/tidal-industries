@@ -17,11 +17,17 @@ Corte inicial del 31 de diciembre de 2026. **Encargo** identifica instrucciones 
 | D11 | Encargo, sustituye D01 en cuanto a ejecución | El propietario abre desarrollo en paralelo para entregar primero una versión local jugable. Se adelanta la implementación respecto a la validación en papel. QA y GitHub quedan aplazados | Tras la revisión directa del propietario |
 | D12 | Decisión de la vista previa local | Arranque directo con creación o carga automática. Velocidades 1×, 2× y 5× en primer plano para recorrer la bahía con rapidez. Ausencias a 1×. Modelos y efectos procedurales propios. Se prescinde del menú de inicio y de la comparación gráfica antes y después en esta entrega | Revisar presentación, ritmo e interacción con el propietario antes del balance |
 
-| D13 | Encargo, modifica D02–D08 | Expedición v0.2 introduce una explanada inicial sin grúa, arrastre y procesamiento manual, expansión con dinero, colocación en cuadrícula y mejoras por máquina. Se mantiene la cámara sin personaje y se añaden controles táctiles y estética futurista | Revisar el nuevo inicio y la densidad de casillas en móvil |
+| D13 | Encargo, modifica D02–D08. Inicio y procesamiento sustituidos por D17 | Expedición v0.2 introduce una explanada inicial sin grúa, arrastre y procesamiento manual, expansión con dinero, colocación en cuadrícula y mejoras por máquina. Se mantiene la cámara sin personaje y se añaden controles táctiles y estética futurista | Revisar el nuevo inicio y la densidad de casillas en móvil |
 | D14 | Propuesta aplicada en la vista previa | Dos partidas independientes. Conservar [Clásico](http://127.0.0.1:4173/clasico/) para no sustituir el progreso anterior por la nueva economía. Detalles en [Expedición](EXPEDITION.md) | Antes de decidir una migración o distribución |
 
 | D15 | Encargo | Lanzamiento como juego gratuito en navegador. Se aplaza la monetización. La costa incorpora césped, árboles, una refinería mejorable y una base costera para grúa. Se reduce el ritmo de escalado y se pausan nuevas compras de proyectos ambientales | Primera revisión de la costa |
 | D16 | Encargo | Publicación del código en GitHub público. El propietario elige cuándo desplegar en Vercel | Tras publicar la primera versión web |
+
+## Expedición 0.3 · 2027-01-01
+
+**D17 · Decisión del propietario.** La balsa y la isla ofrecían varios destinos para un mismo residuo. Se empieza solo con una refinadora automática en tierra, recogida manual permanente por imán o dos toques, depósito ampliable y descarga gradual. El toque nuevo en una casilla abre su tienda o sus mejoras. La primera casilla se compra en el mapa y todas las compras cuestan dinero. Se sustituye el inicio de D13. Revisar la lectura de la escena y los gestos en [EX09](EXPEDITION.md#revisión-ex09).
+
+**D18 · Decisión del propietario e integración de Codex.** Las máquinas Neptuno pasan a ser refinadoras independientes que comparten almacén con la isla. El motor reserva material al iniciar el ciclo. Se conserva la carga de las grúas y del imán en orden de llegada. El esquema 4 traduce los tamaños antiguos al número de casillas compradas. El orden de ampliación fijo y las cifras de [Expedición](EXPEDITION.md) son ajustes iniciales para revisar tras jugar. Objetivo de primera grúa en 2–3 minutos a velocidad normal. Evidencia preparada en [pruebas del motor](../tests/factory.test.ts).
 
 ## Cómo actualizar
 
